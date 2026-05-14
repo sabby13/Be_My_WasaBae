@@ -30,7 +30,8 @@ This is an adorable interactive webpage designed to charm your favorite person w
 
 
 ## 🧠 Ideas to Improve
-- Make it mobile-responsive
+- Make it mobile-responsive, cause the NO button joke doesnt work
+- 
 
 
 ## 🤍 Made with love
