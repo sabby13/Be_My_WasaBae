@@ -110,8 +110,11 @@
     const refW = topText.split('').reduce((sum, ch) => sum + this.mw(ch), 0); // at S=1
     let S = (W * 0.88) / Math.max(1, refW);
     S = Math.max(72, Math.min(148, S));
+    const _oldS = S;
+    S = Math.round(S * 1.35); // test: increase invisible trellis font size only
     this.Sd = S;
     this.St = S;
+    this._guideSReport = { old: _oldS, new: S };
 
     const mk = (ch, x, y, ws, wi, prev, delay, flags = {}) => {
       const l = {

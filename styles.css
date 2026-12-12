@@ -93,7 +93,7 @@ body {
 }
 
 .inv-line-2 {
-  font-size: clamp(3.2rem, 8.4vw, 8.6rem);
+  font-size: clamp(2.35rem, 5.6vw, 5.5rem);
   line-height: 0.92;
   letter-spacing: -0.045em;
   margin-top: 0.02em;
