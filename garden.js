@@ -202,17 +202,44 @@
     // Center the top guide (topText/S computed above)
     const totalW = topText.split('').reduce((sum, ch) => sum + this.mw(ch) * S, 0);
     const topStartX = (W - totalW) / 2;
-    all.push(...placeString(topText, topStartX, topY, 0, 1, { topGuide: true }));
+    const topLetters = placeString(topText, topStartX, topY, 0, 1, { topGuide: true });
+
+    // ONE ORIGIN: keep positions/morphology the same, but re-time growth so it starts
+    // at center and moves outward left/right simultaneously (two fronts).
+    const centerPos = W / 2;
+    let centerIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < topLetters.length; i++) {
+      const l = topLetters[i];
+      if (l.ch === ' ') continue;
+      const d = Math.abs(l.x - centerPos);
+      if (d < bestDist) { bestDist = d; centerIdx = i; }
+    }
+    const stepMs = 55; // same pacing
+    for (let i = 0; i < topLetters.length; i++) {
+      const l = topLetters[i];
+      const dist = Math.abs(i - centerIdx);
+      const delay = dist * stepMs;
+      l.birth = tBase + delay;
+      l.tb = tBase + delay;
+    }
+
+    // Time bounds for when each horizontal front reaches its edge (for side descents).
+    const leftEdgeDelay = centerIdx * stepMs;
+    const rightEdgeDelay = (topLetters.length - 1 - centerIdx) * stepMs;
+
+    all.push(...topLetters);
 
     // --- LEFT DESCENDING GUIDE ---
     // Short vertical-ish descent near left edge (same vine turning down).
-    const topLetters = all.filter(l => l.topGuide && l.ch !== ' ');
-    const leftAnchor = topLetters.length ? topLetters[0] : null;
+    // Starts only after the left horizontal growth front reaches the left edge.
+    const topLettersAll = all.filter(l => l.topGuide && l.ch !== ' ');
+    const leftAnchor = topLettersAll.length ? topLettersAll[0] : null;
     const leftX = Math.max(42, W * 0.06);
     const leftTop = topY + S * 0.95;
     const leftWords = ['vine', 'bloom'];
     let ly = leftTop;
-    let lDelay = 500;
+    let lDelay = leftEdgeDelay + 180;
     let leftPrev = leftAnchor;
     leftWords.forEach((word, wi) => {
       const ws = Math.floor(this.rand() * 1e9);
@@ -235,12 +262,13 @@
     });
 
     // --- RIGHT DESCENDING GUIDE ---
-    const rightAnchor = topLetters.length ? topLetters[topLetters.length - 1] : null;
+    // Starts only after the right horizontal growth front reaches the right edge.
+    const rightAnchor = topLettersAll.length ? topLettersAll[topLettersAll.length - 1] : null;
     const rightX = Math.min(W - 42, W * 0.94);
     const rightTop = topY + S * 0.95;
     const rightWords = ['rose', 'wild'];
     let ry = rightTop;
-    let rDelay = 560;
+    let rDelay = rightEdgeDelay + 180;
     let rightPrev = rightAnchor;
     rightWords.forEach((word, wi) => {
       const ws = Math.floor(this.rand() * 1e9);
