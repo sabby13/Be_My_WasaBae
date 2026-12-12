@@ -1,16 +1,16 @@
 ﻿/**
  * garden.js
  * Adapted from the working Type Garden system in hmm.html.
- * Decorative layer only (no layout impact):
- *  - a thin horizontal botanical crown along the top edge (center -> left/right)
- *  - a few sparse botanical accents around the invitation
+ * ONE coherent botanical system (decorative layer, no layout impact):
+ *  - organic vine/bush growth from top-center outward left/right
+ *  - a few natural descending vines that interact with the typography
  */
 (function () {
   'use strict';
 
   const CFG = {
     boil: true,
-    density: 0.45
+    density: 0.95
   };
 
   class GardenScene {
@@ -31,9 +31,7 @@
       };
 
       this.crown = [];
-      this.accents = [];
       this.uid = 1;
-      this.cache = {};
       this.dpr = 1;
       this.W = 0;
       this.H = 0;
@@ -50,11 +48,9 @@
       const loop = () => { this.raf = requestAnimationFrame(loop); this.frame(); };
       loop();
 
-      // Rebuild accents once layout/fonts settle so they align to the HTML text.
-      setTimeout(() => this.buildAccents(), 350);
-      window.addEventListener('load', () => this.buildAccents());
+      window.addEventListener('load', () => this.buildScene(true));
       if (document.fonts) {
-        document.fonts.ready.then(() => this.buildAccents()).catch(() => {});
+        document.fonts.ready.then(() => this.buildScene(true)).catch(() => {});
       }
     }
 
@@ -87,19 +83,18 @@
       if (!force && this._sceneKey === key && this.crown.length) return;
       this._sceneKey = key;
       this.buildCrown();
-      this.buildAccents();
     }
 
-    // ---------- TOP CROWN (horizontal, top edge, center outward) ----------
+    // ---------- ONE ORGANIC TOP GARDEN (center origin, grows left/right) ----------
     buildCrown() {
       const W = this.W, H = this.H;
       if (!W || !H) return;
 
       const r = this.rng(20260413);
       const originX = W * 0.5;
-      const originY = Math.max(16, Math.min(30, H * 0.028));
-      // Keep crown in a thin top band.
-      const S = Math.min(110, Math.max(70, W * 0.065));
+      const originY = Math.max(8, Math.min(24, H * 0.015));
+      // Scale for the botanical system (keeps it proportional).
+      const S = Math.min(145, Math.max(88, W * 0.085));
       const tBase = performance.now();
 
       const anchors = [];
@@ -111,178 +106,127 @@
         ch: ''
       });
 
-      // One conceptual start cluster at top-center.
+      // One conceptual start point at top-center.
       anchors.push(makeAnchor(originX, originY, S, 0));
-      anchors.push(makeAnchor(originX - S * 0.18, originY + 3, S * 0.92, 100));
-      anchors.push(makeAnchor(originX + S * 0.18, originY + 3, S * 0.92, 100));
 
-      const pCrown = {
-        roseP: 0.28,
-        leafy: 0.55,
-        dens: 0.5,
+      const p = {
+        roseP: 0.40,
+        leafy: 0.75 * CFG.density,
+        dens: CFG.density,
         lean: 0,
-        big: 0.68,
-        curvy: 0.75,
-        bridgeP: 0.05,
+        big: 0.95,
+        curvy: 1.0,
+        bridgeP: 0.18,
         w: 0.5
       };
 
-      const growSide = (anchor, dirSign, count) => {
-        const E = [];
-        let k = 0;
-        const nid = () => 800000 + Math.floor(anchor.x * 10 + anchor.y * 10) + (k++);
-        const sideAngle = dirSign === 1 ? 0 : Math.PI;
-        const reach = (W * 0.52) / S; // enough to travel from center toward edge
-
-        // Primary horizontal runners along the top edge (sparse).
-        for (let i = 0; i < count; i++) {
-          const base = [dirSign * (0.02 + r() * 0.08), (r() - 0.15) * 0.04];
-          // Mostly horizontal; very slight vertical wobble.
-          const dir = sideAngle + dirSign * (0.01 + r() * 0.08);
-          const len = reach * (0.34 + i * 0.24 + r() * 0.08);
-          // Build a controlled, mostly-horizontal path (prevents hanging bouquet).
-          const pts = this.vine(base, dir, len, 0.06 + r() * 0.05, 1.4 + r() * 1.0, r() * 6.28, (r() - 0.5) * 0.06, 56);
-          this.grow(r, E, nid, { ...pCrown, roseP: 0.20 + r() * 0.12, big: 0.56 + r() * 0.10, curvy: 0.30 }, {
-            pts,
-            base,
-            dir,
-            len,
-            d0: 120 + i * 360 + r() * 120,
-            tip: r() < 0.22 ? 'rose' : (r() < 0.72 ? 'leaf' : 'curl'),
-            layer0: r() < 0.5 ? 0 : 1,
-            depth: i > 0 ? 1 : 0
-          });
-        }
-
-        // One occasional soft dip (still near top band).
-        if (r() < 0.35) {
-          const base = [dirSign * (0.22 + r() * 0.20), 0.02];
-          const dir = sideAngle + dirSign * (0.26 + r() * 0.18);
-          this.grow(r, E, nid, { ...pCrown, roseP: 0.38, big: 0.54 + r() * 0.10, curvy: 0.75 }, {
-            base,
-            dir,
-            len: Math.min(reach * 0.24, 1.0),
-            d0: 620 + r() * 180,
-            tip: r() < 0.45 ? 'rose' : 'fan',
-            layer0: 0,
-            depth: 1
-          });
-        }
-
-        return E;
-      };
-
-      this.crown = anchors.map((anchor, idx) => {
-        const els = [];
-        const count = idx === 0 ? 3 : 2;
-        els.push(...growSide(anchor, -1, count));
-        els.push(...growSide(anchor, 1, count));
-
-        // A tiny central filler (not a hanging bouquet).
-        const E2 = [];
-        let k2 = 0;
-        const nid2 = () => 820000 + idx * 100 + (k2++);
-        if (idx === 0) {
-          const dir = -Math.PI / 2 + (r() - 0.5) * 0.6;
-          this.grow(r, E2, nid2, { ...pCrown, roseP: 0.18, big: 0.50, curvy: 0.5 }, {
-            base: [(r() - 0.5) * 0.06, 0.0],
-            dir,
-            len: 0.16 + r() * 0.10,
-            d0: 260 + r() * 120,
-            tip: r() < 0.35 ? 'rose' : 'leaf',
-            layer0: 1,
-            depth: 1
-          });
-        }
-        anchor.els = els.concat(E2);
-        return anchor;
-      });
-    }
-  // ---------- INVITATION ACCENTS (sparse, 3-5 clusters total) ----------
-  buildAccents() {
-    const W = this.W, H = this.H;
-    if (!W || !H) return;
-    this.accents = [];
-
-    const stage = document.getElementById('message-stage');
-    if (!stage) return;
-    const sr = stage.getBoundingClientRect();
-    if (!sr.width || !sr.height) return;
-
-    const you = stage.querySelector('.inv-you');
-    const line2 = stage.querySelector('.inv-line-2');
-    const me = stage.querySelector('.inv-me');
-
-    const r = this.rng(9137);
-    const tBase = performance.now() + 250;
-    const S = Math.min(120, Math.max(70, sr.width * 0.085));
-
-    const makeAnchor = (x, y, scale, delay) => ({
-      x, y, S: scale, birth: tBase + delay, lean: [0, 0], els: [], ch: ''
-    });
-
-    const clusters = [];
-
-    // Cluster 1: small accent above "YOU"
-    if (you) {
-      const b = you.getBoundingClientRect();
-      clusters.push({ x: b.left + b.width * 0.55, y: b.top - S * 0.08, dir: -Math.PI / 2 - 0.25, len: 0.55, tip: 'rose', delay: 0 });
-    }
-
-    // Cluster 2: thin vine near left of "Sushi Restaurant"
-    if (line2) {
-      const b = line2.getBoundingClientRect();
-      clusters.push({ x: b.left + b.width * 0.06, y: b.top + b.height * 0.35, dir: Math.PI + 0.35, len: 0.42, tip: 'leaf', delay: 180 });
-    }
-
-    // Cluster 3: accent near right end of "Sushi Restaurant"
-    if (line2) {
-      const b = line2.getBoundingClientRect();
-      clusters.push({ x: b.right - b.width * 0.06, y: b.top + b.height * 0.15, dir: -0.35, len: 0.58, tip: 'rose', delay: 320 });
-    }
-
-    // Cluster 4: small accent near "ME?"
-    if (me) {
-      const b = me.getBoundingClientRect();
-      clusters.push({ x: b.left + b.width * 0.6, y: b.bottom - S * 0.05, dir: Math.PI / 2 - 0.2, len: 0.38, tip: 'fan', delay: 460 });
-    }
-
-    // Total: 4 clusters. Keep sparse.
-    clusters.slice(0, 4).forEach((c, idx) => {
-      const a = makeAnchor(c.x, c.y, S * (0.82 + (idx % 2) * 0.1), c.delay);
       const E = [];
       let k = 0;
-      const nid = () => 900000 + idx * 1000 + (k++);
-      const p = { roseP: 0.45, leafy: 0.55, dens: 0.55, lean: 0, big: 0.72, curvy: 0.9, bridgeP: 0.0, w: 0.5 };
+      const nid = () => 800000 + (k++);
 
-      // One primary stem
-      this.grow(r, E, nid, p, {
-        base: [0, 0],
-        dir: c.dir,
-        len: c.len,
-        d0: 0,
-        tip: c.tip,
-        layer0: idx % 2 === 0 ? 1 : 0,
-        depth: 0
-      });
+      const growSide = (dirSign) => {
+        const sideAngle = dirSign === 1 ? 0 : Math.PI;
+        const reach = (W * 0.56) / S;
 
-      // Optional tiny secondary stem for only 2 clusters (keeps total sparse)
-      if (idx === 0 || idx === 2) {
-        this.grow(r, E, nid, { ...p, roseP: 0.3, big: 0.58 }, {
-          base: [(r() - 0.5) * 0.08, (r() - 0.5) * 0.04],
-          dir: c.dir + (idx === 0 ? -0.7 : 0.7),
-          len: c.len * 0.55,
-          d0: 140,
-          tip: r() < 0.5 ? 'leaf' : 'curl',
-          layer0: 0,
+        // Main organic runners spreading outward along the upper area.
+        const runners = [
+          { len: reach * 0.38, dir: sideAngle + dirSign * 0.10, base: [dirSign * 0.02, 0.01], d0: 60,  tip: 'rose', depth: 0 },
+          { len: reach * 0.62, dir: sideAngle + dirSign * 0.22, base: [dirSign * 0.05, 0.03], d0: 180, tip: null,   depth: 0 },
+          { len: reach * 0.86, dir: sideAngle - dirSign * 0.06, base: [dirSign * 0.01, 0.00], d0: 320, tip: 'fan',  depth: 0 },
+          { len: reach * 0.50, dir: sideAngle + dirSign * 0.38, base: [dirSign * 0.10, 0.05], d0: 420, tip: 'rose', depth: 0 }
+        ];
+
+        runners.forEach((cfg) => {
+          this.grow(r, E, nid, { ...p, roseP: 0.36 + r() * 0.18, big: 0.85 + r() * 0.25, curvy: 0.9 + r() * 0.5 }, {
+            base: cfg.base,
+            dir: cfg.dir + (r() - 0.5) * 0.12,
+            len: cfg.len * (0.92 + r() * 0.16),
+            d0: cfg.d0 + r() * 120,
+            tip: cfg.tip,
+            layer0: r() < 0.5 ? 0 : 1,
+            depth: cfg.depth
+          });
+        });
+
+        // A secondary branch that rises slightly then travels outward (keeps top band lively).
+        this.grow(r, E, nid, { ...p, roseP: 0.30, big: 0.78 + r() * 0.18, curvy: 1.0 }, {
+          base: [dirSign * (0.08 + r() * 0.06), -0.01],
+          dir: sideAngle - dirSign * (0.10 + r() * 0.18),
+          len: reach * (0.28 + r() * 0.12),
+          d0: 520 + r() * 120,
+          tip: r() < 0.5 ? 'curl' : 'leaf',
+          layer0: 1,
+          depth: 1
+        });
+      };
+
+      // Grow both directions from the same origin.
+      growSide(-1);
+      growSide(1);
+
+      // A few local clusters near center/top (keeps origin alive, not a hanging bouquet).
+      for (let i = 0; i < 2; i++) {
+        const dirSign = i === 0 ? -1 : 1;
+        this.grow(r, E, nid, { ...p, roseP: 0.45, big: 0.75 + r() * 0.2, curvy: 0.9 }, {
+          base: [dirSign * (0.04 + r() * 0.05), 0.02 + r() * 0.02],
+          dir: -Math.PI / 2 + dirSign * (0.35 + r() * 0.35),
+          len: 0.32 + r() * 0.18,
+          d0: 120 + i * 120,
+          tip: r() < 0.6 ? 'rose' : 'fan',
+          layer0: r() < 0.5 ? 0 : 1,
           depth: 1
         });
       }
 
-      a.els = E;
-      this.accents.push(a);
-    });
-  }
+      // Intentional descending vines that connect the top garden to the typography.
+      // These are part of the SAME system (same origin/growth language).
+      const stage = document.getElementById('message-stage');
+      let targetY = H * 0.42;
+      let targetLeft = W * 0.35;
+      let targetRight = W * 0.68;
+      if (stage) {
+        const sr = stage.getBoundingClientRect();
+        targetY = sr.top + sr.height * 0.28;
+        targetLeft = sr.left + sr.width * 0.28;
+        targetRight = sr.right - sr.width * 0.18;
+      }
+
+      // Descending vine toward left side of invitation (near "YOU"/first line area).
+      this.grow(r, E, nid, { ...p, roseP: 0.42, big: 0.82, curvy: 1.05, leafy: 0.65 }, {
+        base: [-0.06, 0.03],
+        dir: Math.PI * 0.72,
+        len: Math.max(1.2, (targetY - originY) / S * 0.85),
+        d0: 520,
+        tip: 'rose',
+        layer0: 0,
+        depth: 0
+      });
+
+      // Descending vine toward right side of invitation (near "Sushi Restaurant"/ME area).
+      this.grow(r, E, nid, { ...p, roseP: 0.38, big: 0.78, curvy: 1.1, leafy: 0.62 }, {
+        base: [0.10, 0.04],
+        dir: Math.PI * 0.28,
+        len: Math.max(1.1, (targetY - originY) / S * 0.78),
+        d0: 700,
+        tip: 'fan',
+        layer0: 1,
+        depth: 0
+      });
+
+      // A small connector vine that bridges from upper growth downward a bit (organic overlap).
+      this.grow(r, E, nid, { ...p, roseP: 0.30, big: 0.72, curvy: 1.2, leafy: 0.55 }, {
+        base: [0.28, 0.06],
+        dir: 0.55,
+        len: 0.9 + r() * 0.3,
+        d0: 900,
+        tip: 'leaf',
+        layer0: 0,
+        depth: 1
+      });
+
+      anchors[0].els = E;
+      this.crown = anchors;
+    }
   // ---------- math ----------
   h(n) { const x = Math.sin(n) * 43758.5453; return x - Math.floor(x); }
   spr(t, k = 7, w = 16) { if (t <= 0) return 0; return 1 - Math.exp(-t * k) * Math.cos(t * w); }
@@ -476,12 +420,12 @@
     this.fa[e.id] = c;
     return c;
   }
+
   // ---------- render ----------
   frame() {
-    const now = performance.now();
-    this.lt = now;
+    this.lt = performance.now();
     if (!this.W) return;
-    this.paint(now);
+    this.paint(this.lt);
   }
 
   paint(now) {
@@ -492,19 +436,13 @@
     const B = this.backend(g);
     this.cc = this.C;
     this._now = now;
-
-    // Top crown (thin horizontal band).
     this.renderGroup(B, now, this.crown, { C: this.C, boil: CFG.boil, speed: 1, wither: 260, face: true });
-
-    // Sparse invitation accents.
-    this.renderGroup(B, now, this.accents, { C: this.C, boil: CFG.boil, speed: 1, wither: 260, face: true });
   }
 
   renderGroup(B, now, L, st) {
     const act = L.filter(l => !l.dead), sp = st.speed || 1;
     this.cc = st.C;
     this._now = now;
-    this.perch = [];
     if (st.face) for (const l of L) {
       let tx = 0, ty = 0;
       const lS = l.S || 100;
@@ -530,13 +468,6 @@
           else if (e.layer === layer) this.drawEl(B, e, l, lS, age, kk, st, f, amp);
         };
         l.els.forEach(each);
-        if (l.endEls) l.endEls.forEach(each);
-        const i = act.indexOf(l), nx = i >= 0 ? act[i + 1] : null;
-        if (l.tend && (l.dead || !nx || nx.ch === ' ')) {
-          let fr = this.eo(((now - l.tb) * sp - 150) / 450);
-          if (l.cut != null) fr *= 1 - this.eo((now - l.cut) * sp / 150) * Math.min(0.85, st.recoil / (0.6 * lS));
-          for (const e of l.tend) this.drawStem(B, e, l, lS, age, kk, st, f, amp, layer, fr * kk);
-        }
       }
     };
     draw(0);
