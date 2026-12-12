@@ -31,7 +31,7 @@
       this.C = {
         bg: '#F6F1E8',
         red: '#E83A2D',
-        blue: '#2648C4',
+        blue: '#7FD18B',
         line: '#F2C9BE',
         text: '#F6F1E8', // invisible guide glyphs (same as background)
         vein: '#F6F1E8'
@@ -504,7 +504,7 @@
   }
   thorn(B, P, u, s, S) {
     const [p, a] = this.at(P, u), d = a + s * 2.3, L = S * 0.045;
-    B.stroke([p, [p[0] + Math.cos(d) * L, p[1] + Math.sin(d) * L]], this.cc.blue, S * 0.022);
+    B.stroke([p, [p[0] + Math.cos(d) * L, p[1] + Math.sin(d) * L]], this.cc.blue, S * 0.0286);
   }
   leaf(B, bx, by, a, L, bend) {
     if (L < 0.5) return;
@@ -658,7 +658,7 @@
     for (const sg of e.segs) {
       if (sg.layer !== layer) continue;
       const b = Math.min(sg.u1, fr); if (b <= sg.u0) continue;
-      this.strokeRange(B, P, sg.u0, b, st.C.blue, S * 0.022 * (e.w || 1));
+      this.strokeRange(B, P, sg.u0, b, st.C.blue, S * 0.0286 * (e.w || 1));
     }
     for (const th of e.thorns) if (fr > th.u && this.layerAt(e.segs, th.u) === layer) this.thorn(B, P, th.u, th.s, S);
   }
