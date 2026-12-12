@@ -1,56 +1,68 @@
 ﻿/**
  * garden.js
- * Adapted from the working Type Garden system in hmm.html.
- * ONE coherent botanical system (decorative layer, no layout impact):
- *  - organic vine/bush growth from top-center outward left/right
- *  - a few natural descending vines that interact with the typography
+ * Uses the ORIGINAL Type Garden mechanism from hmm.html as literally as possible.
+ * Invisible guide text/characters are placed as a trellis; the Type Garden system
+ * grows flowers/vines from them. Guide glyphs are drawn in the background color.
  */
 (function () {
   'use strict';
 
   const CFG = {
     boil: true,
-    density: 0.95
+    recoil: 20,
+    density: 1,
+    showHint: false
   };
 
-  class GardenScene {
+  const $ = id => document.getElementById(id);
+
+  class GuideGarden {
     constructor() {
       this.cv = document.getElementById('garden-cv');
       if (!this.cv) return;
       this.g = this.cv.getContext('2d');
 
+      this.SENT = String.fromCharCode(0x200b);
       this.F = '"Playfair Display",Georgia,serif';
-      // Palette: warm cream / black type / vivid red-orange flowers / deep cobalt-indigo stems
+      this.cfg = CFG;
+
+      // Same palette structure as hmm.html. Text color == background (invisible guide).
+      // [name, bg, flower, stem, line, text]
       this.C = {
         bg: '#F6F1E8',
         red: '#E83A2D',
         blue: '#2648C4',
         line: '#F2C9BE',
-        text: '#141210',
+        text: '#F6F1E8', // invisible guide glyphs (same as background)
         vein: '#F6F1E8'
       };
 
-      this.crown = [];
+      this.letters = [];
       this.uid = 1;
-      this.dpr = 1;
-      this.W = 0;
-      this.H = 0;
+      this.cache = {};
+      this.Sd = 0;
+      this.St = 0;
+      this.wrapped = false;
       this.t0 = performance.now();
-      this.lt = 0;
+      this.lastKey = 0;
+      this.rand = Math.random;
       this.fa = {};
       this.mx = null;
       this.my = null;
+      this.dpr = 1;
+      this.W = 0;
+      this.H = 0;
 
       this.bind();
       this.resize();
-      this.buildScene();
+      this.buildGuides();
 
       const loop = () => { this.raf = requestAnimationFrame(loop); this.frame(); };
       loop();
 
-      window.addEventListener('load', () => this.buildScene(true));
+      window.addEventListener('load', () => this.buildGuides(true));
       if (document.fonts) {
-        document.fonts.ready.then(() => this.buildScene(true)).catch(() => {});
+        document.fonts.ready.then(() => { this.cache = {}; this.buildGuides(true); }).catch(() => {});
       }
     }
 
@@ -59,7 +71,7 @@
         clearTimeout(this._resizeTimer);
         this._resizeTimer = setTimeout(() => {
           this.resize();
-          this.buildScene(true);
+          this.buildGuides(true);
         }, 80);
       });
       window.addEventListener('pointermove', e => { this.mx = e.clientX; this.my = e.clientY; });
@@ -77,156 +89,176 @@
       this.cv.width = Math.round(w * d);
       this.cv.height = Math.round(h * d);
     }
+  buildGuides(force) {
+    const W = this.W, H = this.H;
+    if (!W || !H) return;
+    const key = [W, H].join('x');
+    if (!force && this._guideKey === key && this.letters.length) return;
+    this._guideKey = key;
 
-    buildScene(force) {
-      const key = [this.W, this.H].join('x');
-      if (!force && this._sceneKey === key && this.crown.length) return;
-      this._sceneKey = key;
-      this.buildCrown();
-    }
+    // Reset
+    this.letters = [];
+    this.uid = 1;
+    this.cache = {};
+    this.rand = this.rng(20260413);
 
-    // ---------- ONE ORGANIC TOP GARDEN (center origin, grows left/right) ----------
-    buildCrown() {
-      const W = this.W, H = this.H;
-      if (!W || !H) return;
+    const tBase = performance.now();
 
-      const r = this.rng(20260413);
-      const originX = W * 0.5;
-      const originY = Math.max(8, Math.min(24, H * 0.015));
-      // Scale for the botanical system (keeps it proportional).
-      const S = Math.min(145, Math.max(88, W * 0.085));
-      const tBase = performance.now();
+    // --- TOP HORIZONTAL GUIDE (across upper portion) ---
+    const topText = 'bloom garden bloom garden bloom garden bloom';
+    // Choose S so the top guide spans most of the width.
+    const refW = topText.split('').reduce((sum, ch) => sum + this.mw(ch), 0); // at S=1
+    let S = (W * 0.88) / Math.max(1, refW);
+    S = Math.max(72, Math.min(148, S));
+    this.Sd = S;
+    this.St = S;
 
-      const anchors = [];
-      const makeAnchor = (ax, ay, scale, birthDelay) => ({
-        x: ax, y: ay, S: scale,
-        birth: tBase + birthDelay,
-        lean: [0, 0],
-        els: [],
-        ch: ''
-      });
-
-      // One conceptual start point at top-center.
-      anchors.push(makeAnchor(originX, originY, S, 0));
-
-      const p = {
-        roseP: 0.40,
-        leafy: 0.75 * CFG.density,
-        dens: CFG.density,
-        lean: 0,
-        big: 0.95,
-        curvy: 1.0,
-        bridgeP: 0.18,
-        w: 0.5
+    const mk = (ch, x, y, ws, wi, prev, delay) => {
+      const l = {
+        ch,
+        id: this.uid++,
+        birth: tBase + delay,
+        tb: tBase + delay,
+        x, y, tx: x, ty: y, tw: this.mw(ch) * S,
+        ws,
+        wi,
+        prev: prev || null,
+        lean: [0, 0]
       };
+      if (ch !== ' ') this.gen(l);
+      else l.els = [];
+      return l;
+    };
 
-      const E = [];
-      let k = 0;
-      const nid = () => 800000 + (k++);
-
-      const growSide = (dirSign) => {
-        const sideAngle = dirSign === 1 ? 0 : Math.PI;
-        const reach = (W * 0.56) / S;
-
-        // Main organic runners spreading outward along the upper area.
-        const runners = [
-          { len: reach * 0.38, dir: sideAngle + dirSign * 0.10, base: [dirSign * 0.02, 0.01], d0: 60,  tip: 'rose', depth: 0 },
-          { len: reach * 0.62, dir: sideAngle + dirSign * 0.22, base: [dirSign * 0.05, 0.03], d0: 180, tip: null,   depth: 0 },
-          { len: reach * 0.86, dir: sideAngle - dirSign * 0.06, base: [dirSign * 0.01, 0.00], d0: 320, tip: 'fan',  depth: 0 },
-          { len: reach * 0.50, dir: sideAngle + dirSign * 0.38, base: [dirSign * 0.10, 0.05], d0: 420, tip: 'rose', depth: 0 }
-        ];
-
-        runners.forEach((cfg) => {
-          this.grow(r, E, nid, { ...p, roseP: 0.36 + r() * 0.18, big: 0.85 + r() * 0.25, curvy: 0.9 + r() * 0.5 }, {
-            base: cfg.base,
-            dir: cfg.dir + (r() - 0.5) * 0.12,
-            len: cfg.len * (0.92 + r() * 0.16),
-            d0: cfg.d0 + r() * 120,
-            tip: cfg.tip,
-            layer0: r() < 0.5 ? 0 : 1,
-            depth: cfg.depth
-          });
-        });
-
-        // A secondary branch that rises slightly then travels outward (keeps top band lively).
-        this.grow(r, E, nid, { ...p, roseP: 0.30, big: 0.78 + r() * 0.18, curvy: 1.0 }, {
-          base: [dirSign * (0.08 + r() * 0.06), -0.01],
-          dir: sideAngle - dirSign * (0.10 + r() * 0.18),
-          len: reach * (0.28 + r() * 0.12),
-          d0: 520 + r() * 120,
-          tip: r() < 0.5 ? 'curl' : 'leaf',
-          layer0: 1,
-          depth: 1
-        });
-      };
-
-      // Grow both directions from the same origin.
-      growSide(-1);
-      growSide(1);
-
-      // A few local clusters near center/top (keeps origin alive, not a hanging bouquet).
-      for (let i = 0; i < 2; i++) {
-        const dirSign = i === 0 ? -1 : 1;
-        this.grow(r, E, nid, { ...p, roseP: 0.45, big: 0.75 + r() * 0.2, curvy: 0.9 }, {
-          base: [dirSign * (0.04 + r() * 0.05), 0.02 + r() * 0.02],
-          dir: -Math.PI / 2 + dirSign * (0.35 + r() * 0.35),
-          len: 0.32 + r() * 0.18,
-          d0: 120 + i * 120,
-          tip: r() < 0.6 ? 'rose' : 'fan',
-          layer0: r() < 0.5 ? 0 : 1,
-          depth: 1
-        });
+    const placeWord = (word, startX, y, delayBase, dir) => {
+      // dir: 1 = left-to-right, -1 = right-to-left placement order
+      const ws = Math.floor(this.rand() * 1e9);
+      let prev = null;
+      let x = startX;
+      const out = [];
+      const chars = dir === -1 ? word.split('') : word.split('');
+      for (let i = 0; i < chars.length; i++) {
+        const ch = chars[i];
+        const wi = i;
+        const w = this.mw(ch) * S;
+        const cx = dir === 1 ? (x + w / 2) : (x - w / 2);
+        const l = mk(ch, cx, y, ws, wi, prev, delayBase + i * 55);
+        out.push(l);
+        prev = (ch === ' ') ? null : l;
+        x += dir * w;
       }
+      return { letters: out, endX: x };
+    };
 
-      // Intentional descending vines that connect the top garden to the typography.
-      // These are part of the SAME system (same origin/growth language).
-      const stage = document.getElementById('message-stage');
-      let targetY = H * 0.42;
-      let targetLeft = W * 0.35;
-      let targetRight = W * 0.68;
-      if (stage) {
-        const sr = stage.getBoundingClientRect();
-        targetY = sr.top + sr.height * 0.28;
-        targetLeft = sr.left + sr.width * 0.28;
-        targetRight = sr.right - sr.width * 0.18;
+    const placeString = (str, startX, y, delayBase, dir) => {
+      // Place a string as words separated by spaces (preserves word-bridge behavior).
+      const parts = str.split(' ');
+      let x = startX;
+      let delay = delayBase;
+      let all = [];
+      let prev = null;
+      for (let p = 0; p < parts.length; p++) {
+        const word = parts[p];
+        if (!word) continue;
+        const ws = Math.floor(this.rand() * 1e9);
+        for (let i = 0; i < word.length; i++) {
+          const ch = word[i];
+          const w = this.mw(ch) * S;
+          const cx = dir === 1 ? (x + w / 2) : (x - w / 2);
+          const l = mk(ch, cx, y, ws, i, prev, delay);
+          all.push(l);
+          prev = l;
+          x += dir * w;
+          delay += 55;
+        }
+        // space
+        if (p < parts.length - 1) {
+          const sw = this.mw(' ') * S;
+          const sp = mk(' ', dir === 1 ? (x + sw / 2) : (x - sw / 2), y, 0, 0, null, delay);
+          // mark previous as cut end like original typing does
+          if (prev) { prev.cut = tBase + delay; this.genEnd(prev, delay); }
+          all.push(sp);
+          prev = null;
+          x += dir * sw;
+          delay += 90;
+        }
       }
+      return all;
+    };
 
-      // Descending vine toward left side of invitation (near "YOU"/first line area).
-      this.grow(r, E, nid, { ...p, roseP: 0.42, big: 0.82, curvy: 1.05, leafy: 0.65 }, {
-        base: [-0.06, 0.03],
-        dir: Math.PI * 0.72,
-        len: Math.max(1.2, (targetY - originY) / S * 0.85),
-        d0: 520,
-        tip: 'rose',
-        layer0: 0,
-        depth: 0
-      });
+    const all = [];
 
-      // Descending vine toward right side of invitation (near "Sushi Restaurant"/ME area).
-      this.grow(r, E, nid, { ...p, roseP: 0.38, big: 0.78, curvy: 1.1, leafy: 0.62 }, {
-        base: [0.10, 0.04],
-        dir: Math.PI * 0.28,
-        len: Math.max(1.1, (targetY - originY) / S * 0.78),
-        d0: 700,
-        tip: 'fan',
-        layer0: 1,
-        depth: 0
-      });
+    // --- TOP HORIZONTAL GUIDE (across upper portion) ---
+    // Place baseline near top so growth blooms above/below into the upper band.
+    const topY = Math.max(92, Math.min(140, H * 0.14));
+    // Center the top guide (topText/S computed above)
+    const totalW = topText.split('').reduce((sum, ch) => sum + this.mw(ch) * S, 0);
+    const topStartX = (W - totalW) / 2;
+    all.push(...placeString(topText, topStartX, topY, 0, 1));
 
-      // A small connector vine that bridges from upper growth downward a bit (organic overlap).
-      this.grow(r, E, nid, { ...p, roseP: 0.30, big: 0.72, curvy: 1.2, leafy: 0.55 }, {
-        base: [0.28, 0.06],
-        dir: 0.55,
-        len: 0.9 + r() * 0.3,
-        d0: 900,
-        tip: 'leaf',
-        layer0: 0,
-        depth: 1
-      });
+    // --- LEFT DESCENDING GUIDE ---
+    // Short vertical-ish descent near left edge.
+    const leftX = Math.max(42, W * 0.06);
+    const leftTop = topY + S * 0.95;
+    const leftWords = ['vine', 'bloom'];
+    let ly = leftTop;
+    let lDelay = 500;
+    leftWords.forEach((word, wi) => {
+      const ws = Math.floor(this.rand() * 1e9);
+      let prev = null;
+      // place letters slightly stepping rightward/downward for organic feel
+      let x = leftX + (wi === 0 ? 0 : S * 0.25);
+      for (let i = 0; i < word.length; i++) {
+        const ch = word[i];
+        const w = this.mw(ch) * S * 0.82;
+        const cx = x + w / 2;
+        const cy = ly + i * (S * 0.08);
+        const l = mk(ch, cx, cy, ws, i, prev, lDelay + i * 60);
+        all.push(l);
+        prev = l;
+        x += w;
+      }
+      ly += S * 0.95;
+      lDelay += 260;
+    });
 
-      anchors[0].els = E;
-      this.crown = anchors;
-    }
+    // --- RIGHT DESCENDING GUIDE ---
+    const rightX = Math.min(W - 42, W * 0.94);
+    const rightTop = topY + S * 0.95;
+    const rightWords = ['rose', 'wild'];
+    let ry = rightTop;
+    let rDelay = 560;
+    rightWords.forEach((word, wi) => {
+      const ws = Math.floor(this.rand() * 1e9);
+      let prev = null;
+      // place right-aligned descending
+      const wordW = word.split('').reduce((s, ch) => s + this.mw(ch) * S * 0.82, 0);
+      let x = rightX - wordW - (wi === 0 ? 0 : S * 0.2);
+      for (let i = 0; i < word.length; i++) {
+        const ch = word[i];
+        const w = this.mw(ch) * S * 0.82;
+        const cx = x + w / 2;
+        const cy = ry + i * (S * 0.08);
+        const l = mk(ch, cx, cy, ws, i, prev, rDelay + i * 60);
+        all.push(l);
+        prev = l;
+        x += w;
+      }
+      ry += S * 0.95;
+      rDelay += 260;
+    });
+
+    this.letters = all;
+  }
+  // ---------- measurement ----------
+  mw(ch) {
+    if (this.cache[ch] != null) return this.cache[ch];
+    this.g.font = `700 100px ${this.F}`;
+    let w = this.g.measureText(ch).width / 100;
+    if (ch === ' ') w *= 1.4;
+    return (this.cache[ch] = w);
+  }
+
   // ---------- math ----------
   h(n) { const x = Math.sin(n) * 43758.5453; return x - Math.floor(x); }
   spr(t, k = 7, w = 16) { if (t <= 0) return 0; return 1 - Math.exp(-t * k) * Math.cos(t * w); }
@@ -266,7 +298,8 @@
     return {
       fill: (p, col) => { g.beginPath(); this.path(g, p, true); g.fillStyle = col; g.fill(); },
       stroke: (p, col, w) => { g.beginPath(); this.path(g, p, false); g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(); },
-      rect: (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); }
+      rect: (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); },
+      text: (ch, x, y, S, col) => { g.font = `700 ${S}px ${this.F}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = col; g.fillText(ch, x, y); }
     };
   }
   vine(base, dir, len, amp, waves, ph, bend, n) {
@@ -300,7 +333,11 @@
   }
   layerAt(segs, u) { for (const s of segs) if (u >= s.u0 && u <= s.u1) return s.layer; return segs[segs.length - 1].layer; }
 
-  // ---------- growth (from hmm.html) ----------
+  // ---------- growth (from hmm.html, unchanged) ----------
+  wordParams(ws) {
+    const r = this.rng(ws * 7 + 13), dens = CFG.density;
+    return { roseP: 0.3 + r() * 0.3, leafy: (0.6 + r() * 0.8) * dens, dens, lean: (r() - 0.5) * 0.6, big: 0.85 + r() * 0.45, curvy: 0.8 + r() * 0.6, bridgeP: Math.min(0.95, (0.45 + r() * 0.35) * dens), w: 0.5 };
+  }
   grow(r, E, nid, p, o) {
     const tip = o.tip || (r() < p.roseP ? 'rose' : r() < 0.45 ? 'fan' : r() < 0.6 ? 'leaf' : 'curl');
     let P = o.pts || this.vine(o.base, o.dir, o.len, (0.35 + r() * 0.45) * p.curvy, 1 + r() * 1.6, r() * 6.28, (r() - 0.5) * 1.2, 40);
@@ -319,6 +356,7 @@
     const [tp, ta] = this.at(P, 1), td = o.d0 + dur * 0.8, tl = this.layerAt(segs, 1);
     if (tip === 'rose') {
       const R = (0.13 + r() * 0.15) * p.big * (o.depth ? 0.75 : 1);
+      // legibility: a rose sitting over the letter body mostly goes behind it
       const over = tp[1] > -0.78 && tp[1] < 0.05 && Math.abs(tp[0]) < p.w * 0.5;
       const layer = over ? (r() < 0.22 ? 1 : 0) : (r() < 0.6 ? 1 : tl);
       E.push({ t: 'rose', id: nid(), x: tp[0], y: tp[1], R, rot: (r() - 0.5) * 1.0, ph1: r() * 6.28, ph2: r() * 6.28, turns: 1.8 + r() * 1, layer, d0: td });
@@ -335,7 +373,40 @@
     }
     return P;
   }
-
+  gen(l) {
+    const r = this.rng((l.ws ^ Math.imul(l.wi + 1, 2654435761)) + Math.floor(this.rand() * 1e6));
+    const p = this.wordParams(l.ws), E = []; let k0 = 0; const nid = () => l.id * 100 + (k0++);
+    const w = this.mw(l.ch), inX = () => (r() - 0.5) * w * 0.7; p.w = w;
+    const nUp = 1 + (r() < 0.45 * p.dens ? 1 : 0);
+    for (let i = 0; i < nUp; i++) {
+      this.grow(r, E, nid, p, { base: [inX(), -r() * 0.3], dir: -Math.PI / 2 + p.lean * 0.5 + (r() - 0.5) * 0.7, len: 0.6 + r() * 0.5, d0: 40 + i * 130, tip: l.wi === 0 && i === 0 ? 'rose' : null });
+    }
+    if (r() < 0.4 * p.dens) this.grow(r, E, nid, p, { base: [inX(), -0.1 - r() * 0.35], dir: Math.PI / 2 + (r() - 0.5) * 0.8, len: 0.35 + r() * 0.35, d0: 160 });
+    if (l.prev && r() < p.bridgeP) {
+      const px = -(this.mw(l.prev.ch) + w) / 2;
+      const a = [inX(), -0.05 - r() * 0.55], b = [px + (r() - 0.5) * 0.25, -0.05 - r() * 0.55];
+      const bulge = (r() < 0.55 ? -1 : 1) * (0.4 + r() * 0.4), dx = b[0] - a[0];
+      let P = this.bez(a, [a[0] + dx * 0.15, a[1] + bulge], [b[0] - dx * 0.15, b[1] + bulge * 0.9], b, 40);
+      if (r() < 0.45) P = P.slice(0, Math.floor(P.length * (0.7 + r() * 0.2)));
+      this.grow(r, E, nid, p, { pts: P, len: Math.abs(dx) + Math.abs(bulge), d0: 90, tip: r() < 0.5 ? 'curl' : r() < 0.5 ? 'leaf' : 'rose' });
+    }
+    if (l.wi === 0) this.grow(r, E, nid, p, { base: [-w * 0.3, -0.15 - r() * 0.4], dir: Math.PI + (r() - 0.5) * 1.2, len: 0.45 + r() * 0.3, d0: 120, tip: 'curl' });
+    l.els = E;
+    l.endEls = null;
+    const T = [], tr = this.rng(l.id * 977 + Math.floor(this.rand() * 1e6));
+    this.grow(tr, T, () => l.id * 100 + 90 + T.length, p, { base: [w * 0.25, -0.1 - tr() * 0.45], dir: (tr() - 0.5) * 1.4, len: 0.45 + tr() * 0.25, d0: 0, tip: 'curl', depth: 1 });
+    l.tend = T.filter(e => e.t === 'stem').slice(0, 1);
+  }
+  genEnd(l, rel) {
+    const r = this.rng(l.ws + l.wi * 31 + Math.floor(this.rand() * 1e6)), p = this.wordParams(l.ws), E = [];
+    let k0 = 50; const nid = () => l.id * 100 + (k0++);
+    const w = this.mw(l.ch), n = 1 + Math.floor(r() * 2.5); p.w = w;
+    for (let i = 0; i < n; i++) {
+      const dir = -Math.PI / 2 + 0.6 + (i - (n - 1) / 2) * 0.9 + (r() - 0.5) * 0.4;
+      this.grow(r, E, nid, p, { base: [(r() - 0.2) * w * 0.6, -r() * 0.5], dir, len: 0.4 + r() * 0.45, d0: rel + 40 + i * 90, depth: 1, tip: i === 0 || r() < 0.5 ? 'rose' : 'fan' });
+    }
+    l.endEls = E;
+  }
   // ---------- drawing (from hmm.html) ----------
   strokeRange(B, P, a, b, col, w) {
     const n = P.length - 1, ia = a * n, ib = b * n;
@@ -368,6 +439,7 @@
       if (tm) { const k = (dx * ux + dy * uy) * sq; dx += k * ux + tl[0] * R * z; dy += k * uy + tl[1] * R * z; }
       return [cx + dx, cy + dy];
     };
+    // petals, back to front: [cx, cy, rx, ry, angle, depth, edge]
     const P = [
       [0, -0.36, 0.56, 0.54, 0, 0, 0],
       [-0.5, -0.06, 0.6, 0.6, -0.35, 0, 0],
@@ -421,7 +493,7 @@
     return c;
   }
 
-  // ---------- render ----------
+  // ---------- render (shared by typing view + poster) ----------
   frame() {
     this.lt = performance.now();
     if (!this.W) return;
@@ -432,45 +504,47 @@
     const g = this.g, d = this.dpr;
     g.setTransform(d, 0, 0, d, 0, 0);
     g.clearRect(0, 0, this.W, this.H);
-
-    const B = this.backend(g);
-    this.cc = this.C;
-    this._now = now;
-    this.renderGroup(B, now, this.crown, { C: this.C, boil: CFG.boil, speed: 1, wither: 260, face: true });
+    const B = this.backend(g), st = this.mainState();
+    this.render(B, now, st);
   }
 
-  renderGroup(B, now, L, st) {
-    const act = L.filter(l => !l.dead), sp = st.speed || 1;
-    this.cc = st.C;
-    this._now = now;
+  mainState() { return { letters: this.letters, S: this.Sd, C: this.C, boil: CFG.boil, recoil: CFG.recoil, speed: 1, wither: 260, face: true }; }
+
+  render(B, now, st) {
+    const S = st.S, L = st.letters, act = L.filter(l => !l.dead), sp = st.speed || 1;
+    this.cc = st.C; this._now = now;
     if (st.face) for (const l of L) {
       let tx = 0, ty = 0;
-      const lS = l.S || 100;
+      const lS = S;
       const lx = l.x != null ? l.x : 0;
       const ly = l.y != null ? l.y : 0;
-      if (this.mx != null && !l.dead) {
-        const dx = this.mx - lx, dy = this.my - (ly - lS * 0.6), dist = Math.hypot(dx, dy), reach = Math.max(220, lS * 2.6);
+      if (this.mx != null && !l.dead && l.ch !== ' ') {
+        const dx = this.mx - lx, dy = this.my - (ly - lS * 0.6), dist = Math.hypot(dx, dy), reach = Math.max(260, lS * 3.2);
         if (dist < reach && dist > 1) { const w = 1 - dist / reach, s = w * w * (3 - 2 * w); tx = dx / dist * s; ty = dy / dist * s; }
       }
       const c = l.lean || (l.lean = [0, 0]);
       c[0] += (tx - c[0]) * 0.07; c[1] += (ty - c[1]) * 0.07;
     }
-    const f = st.boil ? Math.floor(now / 120) : 0;
+    const f = st.boil ? Math.floor(now / 120) : 0, amp = st.boil ? Math.max(0.8, S * 0.01) : 0;
     const kd = l => l.dead ? 1 - this.eo((now - l.dead) / st.wither) : 1;
     const draw = layer => {
       for (const l of L) {
-        if (!l.els) continue;
-        const lS = l.S || 100;
-        const age = (now - (l.birth || 0)) * sp, kk = kd(l);
-        const amp = st.boil ? Math.max(0.8, lS * 0.01) : 0;
-        const each = e => {
-          if (e.t === 'stem') this.drawStem(B, e, l, lS, age, kk, st, f, amp, layer);
-          else if (e.layer === layer) this.drawEl(B, e, l, lS, age, kk, st, f, amp);
-        };
+        if (l.ch === ' ' || !l.els) continue;
+        const age = (now - l.birth) * sp, kk = kd(l);
+        const each = e => { if (e.t === 'stem') this.drawStem(B, e, l, S, age, kk, st, f, amp, layer); else if (e.layer === layer) this.drawEl(B, e, l, S, age, kk, st, f, amp); };
         l.els.forEach(each);
+        if (l.endEls) l.endEls.forEach(each);
+        const i = act.indexOf(l), nx = i >= 0 ? act[i + 1] : null;
+        if (l.tend && (l.dead || !nx || nx.ch === ' ')) {
+          let fr = this.eo(((now - l.tb) * sp - 150) / 450);
+          if (l.cut != null) fr *= 1 - this.eo((now - l.cut) * sp / 150) * Math.min(0.85, st.recoil / (0.6 * S));
+          for (const e of l.tend) this.drawStem(B, e, l, S, age, kk, st, f, amp, layer, fr * kk);
+        }
       }
     };
     draw(0);
+    // Draw guide glyphs in background color (invisible trellis text).
+    for (const l of L) if (l.ch !== ' ' && (st.textAll || !l.dead)) B.text(l.ch, l.x, l.y, S, st.C.text);
     draw(1);
   }
 
@@ -478,15 +552,15 @@
     if (l.birth != null && this._now != null) {
       const t = (this._now - l.birth) * (st.speed || 1) / 1000;
       if (t > 0 && t < 2.5) {
-        const hh = Math.max(0, ((l.y || 0) - y) / S), dmp = Math.exp(-t * 3.2), dir = ((l.id || 0) % 2 ? 1 : -1);
-        x += S * 0.05 * hh * dmp * Math.sin(t * 11) * dir;
-        y += S * 0.025 * hh * dmp * Math.sin(t * 11 + 1.2);
+        const hh = Math.max(0, (l.y - y) / S), dmp = Math.exp(-t * 3.2), dir = (l.id % 2 ? 1 : -1);
+        x += S * 0.07 * hh * dmp * Math.sin(t * 11) * dir;
+        y += S * 0.035 * hh * dmp * Math.sin(t * 11 + 1.2);
       }
     }
     if (st.face && l.lean) {
-      const hh = Math.min(2.5, Math.max(0, ((l.y || 0) - y) / S)), f = hh * hh * 0.5 + hh * 0.5;
-      x += l.lean[0] * S * 0.08 * f;
-      y += l.lean[1] * S * 0.04 * f;
+      const hh = Math.min(2.5, Math.max(0, (l.y - y) / S)), f = hh * hh * 0.5 + hh * 0.5;
+      x += l.lean[0] * S * 0.1 * f;
+      y += l.lean[1] * S * 0.05 * f;
     }
     return st.warp ? st.warp(x, y, l) : [x, y];
   }
@@ -518,6 +592,6 @@
   }
   }
 
-  window.addEventListener('DOMContentLoaded', () => { window.gardenScene = new GardenScene(); });
-  if (document.readyState !== 'loading') window.gardenScene = window.gardenScene || new GardenScene();
+  window.addEventListener('DOMContentLoaded', () => { window.gardenScene = new GuideGarden(); });
+  if (document.readyState !== 'loading') window.gardenScene = window.gardenScene || new GuideGarden();
 })();
