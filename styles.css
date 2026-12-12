@@ -201,15 +201,21 @@ body {
 /* ============ Intro reveal sequence (content hidden only when JS is active) ============ */
 .js .message-stage {
   opacity: 0;
-  transform: translateY(10px);
-  transition: opacity 700ms ease-out, transform 700ms ease-out;
+}
+.js .message-stage.typing-ready {
+  opacity: 1;
+}
+.js .message-stage .tw-char {
+  opacity: 0;
+}
+.js .message-stage .tw-char.tw-show {
+  opacity: 1;
 }
 .js .actions {
   opacity: 0;
   transform: translateY(8px);
   transition: opacity 500ms ease-out, transform 500ms ease-out;
 }
-.js .message-stage.is-revealed,
 .js .actions.is-revealed {
   opacity: 1;
   transform: translateY(0);
@@ -220,6 +226,9 @@ body {
   .js .actions {
     transition: none !important;
     transform: none !important;
+  }
+  .js .message-stage .tw-char {
+    opacity: 1 !important;
   }
 }
 

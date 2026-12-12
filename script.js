@@ -3,35 +3,68 @@ const yesBtn = document.getElementById("yes-btn");
 const response = document.getElementById("response");
 const gifContainer = document.getElementById("gif-container");
 
-// Intro sequence: garden grows -> invitation reveals -> buttons reveal
+// Intro sequence: garden grows -> invitation types in -> buttons reveal
 (() => {
   const stage = document.getElementById('message-stage');
   const actions = document.getElementById('actions');
-  if (!stage || !actions) return;
+  const invitation = stage ? stage.querySelector('.invitation') : null;
+  if (!stage || !actions || !invitation) return;
 
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const revealActions = () => actions.classList.add('is-revealed');
-  const revealInvitation = () => {
-    if (stage.classList.contains('is-revealed')) {
-      revealActions();
-      return;
+
+  const prepareTypewriter = (el) => {
+    const chars = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) {
+      if (walker.currentNode.nodeValue && walker.currentNode.nodeValue.length) nodes.push(walker.currentNode);
     }
-    stage.classList.add('is-revealed');
-    if (reduce) {
-      revealActions();
-      return;
-    }
-    // After invitation reveal completes, reveal controls.
-    const onDone = (e) => {
-      if (e.target !== stage || e.propertyName !== 'opacity') return;
-      stage.removeEventListener('transitionend', onDone);
-      revealActions();
+    nodes.forEach(node => {
+      const frag = document.createDocumentFragment();
+      Array.from(node.nodeValue).forEach(ch => {
+        const span = document.createElement('span');
+        span.className = 'tw-char';
+        span.textContent = ch;
+        frag.appendChild(span);
+        chars.push({ span, ch });
+      });
+      node.parentNode.replaceChild(frag, node);
+    });
+    return chars;
+  };
+
+  const runTypewriter = (chars, done) => {
+    let i = 0;
+    const step = () => {
+      if (i >= chars.length) { done(); return; }
+      chars[i].span.classList.add('tw-show');
+      const ch = chars[i].ch;
+      i++;
+      let delay = 38;
+      if (ch === ' ') delay = 22;
+      else if (/[A-Z?]/.test(ch)) delay = 44;
+      setTimeout(step, delay);
     };
-    stage.addEventListener('transitionend', onDone);
-    // Safety fallback only (if transitionend is missed).
-    setTimeout(() => {
-      if (!actions.classList.contains('is-revealed')) revealActions();
-    }, 1000);
+    step();
+  };
+
+  const revealInvitation = () => {
+    if (stage.dataset.revealed) { revealActions(); return; }
+    stage.dataset.revealed = '1';
+
+    const chars = prepareTypewriter(invitation);
+    stage.classList.add('typing-ready');
+
+    if (reduce) {
+      chars.forEach(c => c.span.classList.add('tw-show'));
+      revealActions();
+      return;
+    }
+
+    runTypewriter(chars, () => {
+      revealActions();
+    });
   };
 
   if (reduce) {
@@ -45,7 +78,7 @@ const gifContainer = document.getElementById("gif-container");
 
   // Safety fallback: never leave content permanently hidden if event is missed.
   setTimeout(() => {
-    if (!stage.classList.contains('is-revealed')) revealInvitation();
+    if (!stage.dataset.revealed) revealInvitation();
   }, 8000);
 })();
 const secretBtn = document.getElementById("secret-btn");
