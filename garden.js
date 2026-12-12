@@ -628,9 +628,9 @@
         }
       }
     };
-    draw(0);
-    // Draw guide glyphs in background color (invisible trellis text).
+    // Draw guide glyphs FIRST (invisible trellis). They must remain under all botanical artwork.
     for (const l of L) if (l.ch !== ' ' && (st.textAll || !l.dead)) B.text(l.ch, l.x, l.y, S, st.C.text);
+    draw(0);
     draw(1);
   }
 
