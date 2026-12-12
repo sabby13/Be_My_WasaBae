@@ -211,6 +211,17 @@ body {
 .js .message-stage .tw-char.tw-show {
   opacity: 1;
 }
+.tw-cursor {
+  display: inline-block;
+  color: #141210;
+  font-weight: 400;
+  margin-left: 0.02em;
+  animation: twBlink 0.75s steps(1) infinite;
+}
+@keyframes twBlink {
+  0%, 50% { opacity: 1; }
+  50.01%, 100% { opacity: 0; }
+}
 .js .actions {
   opacity: 0;
   transform: translateY(8px);

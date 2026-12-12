@@ -36,11 +36,32 @@ const gifContainer = document.getElementById("gif-container");
 
   const runTypewriter = (chars, done) => {
     let i = 0;
+    const cursor = document.createElement('span');
+    cursor.className = 'tw-cursor';
+    cursor.textContent = '|';
+    cursor.setAttribute('aria-hidden', 'true');
+
+    const placeCursor = () => {
+      if (i < chars.length) {
+        chars[i].span.parentNode.insertBefore(cursor, chars[i].span);
+      } else {
+        // end: place after last char
+        const last = chars[chars.length - 1].span;
+        last.parentNode.insertBefore(cursor, last.nextSibling);
+      }
+    };
+
+    placeCursor();
     const step = () => {
-      if (i >= chars.length) { done(); return; }
+      if (i >= chars.length) {
+        cursor.remove();
+        done();
+        return;
+      }
       chars[i].span.classList.add('tw-show');
       const ch = chars[i].ch;
       i++;
+      placeCursor();
       let delay = 38;
       if (ch === ' ') delay = 22;
       else if (/[A-Z?]/.test(ch)) delay = 44;

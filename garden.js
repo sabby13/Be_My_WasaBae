@@ -604,8 +604,8 @@
         else maxT = Math.max(maxT, base + (e.d0 || 0) + 900);
       }
     }
-    // small buffer so the growth feels substantially complete
-    return maxT + 650;
+    // trigger as soon as growth sequence ends
+    return maxT;
   }
 
   maybeDispatchIntroComplete(now) {
