@@ -113,7 +113,7 @@
     this.Sd = S;
     this.St = S;
 
-    const mk = (ch, x, y, ws, wi, prev, delay) => {
+    const mk = (ch, x, y, ws, wi, prev, delay, flags = {}) => {
       const l = {
         ch,
         id: this.uid++,
@@ -123,7 +123,9 @@
         ws,
         wi,
         prev: prev || null,
-        lean: [0, 0]
+        lean: [0, 0],
+        topGuide: !!flags.topGuide,
+        sideGuide: !!flags.sideGuide
       };
       if (ch !== ' ') this.gen(l);
       else l.els = [];
@@ -150,7 +152,7 @@
       return { letters: out, endX: x };
     };
 
-    const placeString = (str, startX, y, delayBase, dir) => {
+    const placeString = (str, startX, y, delayBase, dir, opts = {}) => {
       // Place a string as words separated by spaces (preserves word-bridge behavior).
       const parts = str.split(' ');
       let x = startX;
@@ -165,7 +167,7 @@
           const ch = word[i];
           const w = this.mw(ch) * S;
           const cx = dir === 1 ? (x + w / 2) : (x - w / 2);
-          const l = mk(ch, cx, y, ws, i, prev, delay);
+          const l = mk(ch, cx, y, ws, i, prev, delay, opts);
           all.push(l);
           prev = l;
           x += dir * w;
@@ -175,10 +177,16 @@
         if (p < parts.length - 1) {
           const sw = this.mw(' ') * S;
           const sp = mk(' ', dir === 1 ? (x + sw / 2) : (x - sw / 2), y, 0, 0, null, delay);
-          // mark previous as cut end like original typing does
-          if (prev) { prev.cut = tBase + delay; this.genEnd(prev, delay); }
           all.push(sp);
-          prev = null;
+          if (opts.topGuide) {
+            // Keep continuity across the horizontal top guide: don't cut prev.
+            // (space is still inserted for spacing; bridges will connect across it.)
+            // leave prev as-is so next word can bridge from last letter
+          } else {
+            // mark previous as cut end like original typing does
+            if (prev) { prev.cut = tBase + delay; this.genEnd(prev, delay); }
+            prev = null;
+          }
           x += dir * sw;
           delay += 90;
         }
@@ -194,18 +202,21 @@
     // Center the top guide (topText/S computed above)
     const totalW = topText.split('').reduce((sum, ch) => sum + this.mw(ch) * S, 0);
     const topStartX = (W - totalW) / 2;
-    all.push(...placeString(topText, topStartX, topY, 0, 1));
+    all.push(...placeString(topText, topStartX, topY, 0, 1, { topGuide: true }));
 
     // --- LEFT DESCENDING GUIDE ---
-    // Short vertical-ish descent near left edge.
+    // Short vertical-ish descent near left edge (same vine turning down).
+    const topLetters = all.filter(l => l.topGuide && l.ch !== ' ');
+    const leftAnchor = topLetters.length ? topLetters[0] : null;
     const leftX = Math.max(42, W * 0.06);
     const leftTop = topY + S * 0.95;
     const leftWords = ['vine', 'bloom'];
     let ly = leftTop;
     let lDelay = 500;
+    let leftPrev = leftAnchor;
     leftWords.forEach((word, wi) => {
       const ws = Math.floor(this.rand() * 1e9);
-      let prev = null;
+      let prev = (wi === 0) ? leftPrev : null;
       // place letters slightly stepping rightward/downward for organic feel
       let x = leftX + (wi === 0 ? 0 : S * 0.25);
       for (let i = 0; i < word.length; i++) {
@@ -213,24 +224,27 @@
         const w = this.mw(ch) * S * 0.82;
         const cx = x + w / 2;
         const cy = ly + i * (S * 0.08);
-        const l = mk(ch, cx, cy, ws, i, prev, lDelay + i * 60);
+        const l = mk(ch, cx, cy, ws, i, prev, lDelay + i * 60, { sideGuide: true });
         all.push(l);
         prev = l;
         x += w;
       }
+      leftPrev = prev;
       ly += S * 0.95;
       lDelay += 260;
     });
 
     // --- RIGHT DESCENDING GUIDE ---
+    const rightAnchor = topLetters.length ? topLetters[topLetters.length - 1] : null;
     const rightX = Math.min(W - 42, W * 0.94);
     const rightTop = topY + S * 0.95;
     const rightWords = ['rose', 'wild'];
     let ry = rightTop;
     let rDelay = 560;
+    let rightPrev = rightAnchor;
     rightWords.forEach((word, wi) => {
       const ws = Math.floor(this.rand() * 1e9);
-      let prev = null;
+      let prev = (wi === 0) ? rightPrev : null;
       // place right-aligned descending
       const wordW = word.split('').reduce((s, ch) => s + this.mw(ch) * S * 0.82, 0);
       let x = rightX - wordW - (wi === 0 ? 0 : S * 0.2);
@@ -239,11 +253,12 @@
         const w = this.mw(ch) * S * 0.82;
         const cx = x + w / 2;
         const cy = ry + i * (S * 0.08);
-        const l = mk(ch, cx, cy, ws, i, prev, rDelay + i * 60);
+        const l = mk(ch, cx, cy, ws, i, prev, rDelay + i * 60, { sideGuide: true });
         all.push(l);
         prev = l;
         x += w;
       }
+      rightPrev = prev;
       ry += S * 0.95;
       rDelay += 260;
     });
@@ -377,20 +392,63 @@
     const r = this.rng((l.ws ^ Math.imul(l.wi + 1, 2654435761)) + Math.floor(this.rand() * 1e6));
     const p = this.wordParams(l.ws), E = []; let k0 = 0; const nid = () => l.id * 100 + (k0++);
     const w = this.mw(l.ch), inX = () => (r() - 0.5) * w * 0.7; p.w = w;
-    const nUp = 1 + (r() < 0.45 * p.dens ? 1 : 0);
-    for (let i = 0; i < nUp; i++) {
-      this.grow(r, E, nid, p, { base: [inX(), -r() * 0.3], dir: -Math.PI / 2 + p.lean * 0.5 + (r() - 0.5) * 0.7, len: 0.6 + r() * 0.5, d0: 40 + i * 130, tip: l.wi === 0 && i === 0 ? 'rose' : null });
+
+    if (l.topGuide) {
+      // HORIZONTAL PRIMARY VINE (top guide only): base growth runs along X axis.
+      // Primary runner to the right (overall left->right movement).
+      const dirR = (r() - 0.5) * 0.35;
+      this.grow(r, E, nid, p, { base: [inX() * 0.3, -0.05 - r() * 0.15], dir: dirR, len: 0.55 + r() * 0.45, d0: 40 + r() * 80, tip: r() < 0.35 ? 'rose' : (r() < 0.6 ? 'fan' : 'leaf') });
+
+      // Secondary runner to the left sometimes for overlap/continuity.
+      if (r() < 0.55 * p.dens) {
+        this.grow(r, E, nid, p, { base: [inX() * 0.3, -0.08 - r() * 0.2], dir: Math.PI + (r() - 0.5) * 0.35, len: 0.35 + r() * 0.35, d0: 100 + r() * 100, tip: r() < 0.4 ? 'curl' : 'leaf' });
+      }
+
+      // Secondary organic branches upward/downward from the horizontal vine.
+      const nBranch = 1 + (r() < 0.7 * p.dens ? 1 : 0) + (r() < 0.25 * p.dens ? 1 : 0);
+      for (let i = 0; i < nBranch; i++) {
+        const up = r() < 0.62;
+        const dir = up ? (-Math.PI / 2 + (r() - 0.5) * 0.9) : (Math.PI / 2 + (r() - 0.5) * 0.9);
+        this.grow(r, E, nid, p, { base: [inX(), -0.05 - r() * 0.35], dir, len: 0.35 + r() * 0.45, d0: 120 + i * 120 + r() * 80, tip: null });
+      }
+
+      // Horizontal bridge to previous letter (visible continuity along top vine).
+      if (l.prev && r() < 0.95) {
+        const S0 = this.Sd || this.St || 100;
+        const px = (l.prev.x - l.x) / S0;
+        const py = (l.prev.y - l.y) / S0;
+        const a = [inX() * 0.2, -0.10 - r() * 0.25];
+        const b = [px + (r() - 0.5) * 0.15, py - 0.10 - r() * 0.25];
+        const bulge = (r() < 0.5 ? -1 : 1) * (0.10 + r() * 0.22);
+        const dx = b[0] - a[0];
+        let P = this.bez(a, [a[0] + dx * 0.2, a[1] + bulge], [b[0] - dx * 0.2, b[1] + bulge * 0.8], b, 40);
+        this.grow(r, E, nid, p, { pts: P, len: Math.abs(dx) + Math.abs(bulge) * 0.5, d0: 70 + r() * 60, tip: r() < 0.35 ? 'rose' : (r() < 0.55 ? 'leaf' : 'curl') });
+      }
+
+      // Small occasional downward curl near baseline.
+      if (r() < 0.25 * p.dens) {
+        this.grow(r, E, nid, p, { base: [inX() * 0.4, -0.02], dir: Math.PI / 2 + (r() - 0.5) * 0.5, len: 0.22 + r() * 0.2, d0: 220 + r() * 120, tip: 'curl', depth: 1 });
+      }
+    } else {
+      // Original hmm.html behavior (side guides / normal use).
+      const nUp = 1 + (r() < 0.45 * p.dens ? 1 : 0);
+      for (let i = 0; i < nUp; i++) {
+        this.grow(r, E, nid, p, { base: [inX(), -r() * 0.3], dir: -Math.PI / 2 + p.lean * 0.5 + (r() - 0.5) * 0.7, len: 0.6 + r() * 0.5, d0: 40 + i * 130, tip: l.wi === 0 && i === 0 ? 'rose' : null });
+      }
+      if (r() < 0.4 * p.dens) this.grow(r, E, nid, p, { base: [inX(), -0.1 - r() * 0.35], dir: Math.PI / 2 + (r() - 0.5) * 0.8, len: 0.35 + r() * 0.35, d0: 160 });
+      if (l.prev && r() < p.bridgeP) {
+        const S0 = this.Sd || this.St || 100;
+        const px = (l.prev.x - l.x) / S0;
+        const py = (l.prev.y - l.y) / S0;
+        const a = [inX(), -0.05 - r() * 0.55], b = [px + (r() - 0.5) * 0.25, py - 0.05 - r() * 0.55];
+        const bulge = (r() < 0.55 ? -1 : 1) * (0.4 + r() * 0.4), dx = b[0] - a[0];
+        let P = this.bez(a, [a[0] + dx * 0.15, a[1] + bulge], [b[0] - dx * 0.15, b[1] + bulge * 0.9], b, 40);
+        if (r() < 0.45) P = P.slice(0, Math.floor(P.length * (0.7 + r() * 0.2)));
+        this.grow(r, E, nid, p, { pts: P, len: Math.abs(dx) + Math.abs(bulge), d0: 90, tip: r() < 0.5 ? 'curl' : r() < 0.5 ? 'leaf' : 'rose' });
+      }
+      if (l.wi === 0) this.grow(r, E, nid, p, { base: [-w * 0.3, -0.15 - r() * 0.4], dir: Math.PI + (r() - 0.5) * 1.2, len: 0.45 + r() * 0.3, d0: 120, tip: 'curl' });
     }
-    if (r() < 0.4 * p.dens) this.grow(r, E, nid, p, { base: [inX(), -0.1 - r() * 0.35], dir: Math.PI / 2 + (r() - 0.5) * 0.8, len: 0.35 + r() * 0.35, d0: 160 });
-    if (l.prev && r() < p.bridgeP) {
-      const px = -(this.mw(l.prev.ch) + w) / 2;
-      const a = [inX(), -0.05 - r() * 0.55], b = [px + (r() - 0.5) * 0.25, -0.05 - r() * 0.55];
-      const bulge = (r() < 0.55 ? -1 : 1) * (0.4 + r() * 0.4), dx = b[0] - a[0];
-      let P = this.bez(a, [a[0] + dx * 0.15, a[1] + bulge], [b[0] - dx * 0.15, b[1] + bulge * 0.9], b, 40);
-      if (r() < 0.45) P = P.slice(0, Math.floor(P.length * (0.7 + r() * 0.2)));
-      this.grow(r, E, nid, p, { pts: P, len: Math.abs(dx) + Math.abs(bulge), d0: 90, tip: r() < 0.5 ? 'curl' : r() < 0.5 ? 'leaf' : 'rose' });
-    }
-    if (l.wi === 0) this.grow(r, E, nid, p, { base: [-w * 0.3, -0.15 - r() * 0.4], dir: Math.PI + (r() - 0.5) * 1.2, len: 0.45 + r() * 0.3, d0: 120, tip: 'curl' });
+
     l.els = E;
     l.endEls = null;
     const T = [], tr = this.rng(l.id * 977 + Math.floor(this.rand() * 1e6));
