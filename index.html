@@ -1,57 +1,3 @@
-<<<<<<< HEAD
-<!DOCTYPE html>
-<html lang="en">
-
-
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My_WasaBAE?</title>
-  
-    <!-- css -->
-    <link rel="stylesheet" href="styles.css">
-  
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT@0,9..144,100..900,10.6;1,9..144,100..900,10.6&display=swap" rel="stylesheet">
-  </head>
-  
-
-
-
-<body>
-    <div class="container">
-        <h1>Would YOU go to a Sushi Restaurant with ME? 🍣</h1>
-        <button id="yes-btn">YES</button>
-        <button id="no-btn">NO!</button>
-        <p id="response" class="hidden">I always knew you were gonna say YES! ❤️</p>
-    
-        <!-- GIF -->
-        <div id="gif-container" style="display: none;">
-            <img id="goma-gif" src="goma.gif" alt="Happy Goma" style="width: 300px;">
-        </div>
-    </div>
-        <!-- Secret Button  -->
-        <button id="secret-btn" style="display: none; left: 200px; top: 500px;">💌</button>
-
-
-<!--Popup -->
-<div id="overlay">
-    <div id="popup">
-        <span id="close-popup">&times;</span>
-        <img src="ss2.png" alt="Surprise" id="popup-img">
-    </div>
-</div>
-
-    <script src="script.js"></script>
-</body>
-</html>
-
-
-
-
-=======
 ﻿<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -65,17 +11,31 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- Botanical type-garden canvas (home screen) -->
+  <!-- Botanical decorative layer (top crown + small invitation accents) -->
   <canvas id="garden-cv" aria-hidden="true"></canvas>
 
   <!-- Home / initial screen -->
   <main class="home" id="home-screen">
     <div class="hero">
-      <!-- Accessible text for the message (canvas renders the visual type-garden) -->
-      <h1 class="sr-only">Would YOU go to a Sushi Restaurant with ME?</h1>
-
-      <!-- Spacer where the type-garden message grows (canvas draws here) -->
-      <div class="message-stage" id="message-stage" aria-hidden="true"></div>
+      <div class="message-stage" id="message-stage">
+        <h1 class="invitation" aria-label="Would YOU go to a Sushi Restaurant with ME?">
+          <span class="inv-line inv-line-1">
+            <span class="inv-word">Would</span>
+            <span class="inv-word inv-you">YOU</span>
+            <span class="inv-word">go</span>
+            <span class="inv-word">to</span>
+            <span class="inv-word">a</span>
+          </span>
+          <span class="inv-line inv-line-2">
+            <span class="inv-word">Sushi</span>
+            <span class="inv-word">Restaurant</span>
+          </span>
+          <span class="inv-line inv-line-3">
+            <span class="inv-word">with</span>
+            <span class="inv-word inv-me">ME?</span>
+          </span>
+        </h1>
+      </div>
 
       <div class="actions" id="actions">
         <button id="yes-btn" class="action-btn action-btn-yes" type="button">
@@ -109,4 +69,3 @@
   <script src="script.js"></script>
 </body>
 </html>
->>>>>>> 9bb4d4c (WIP: homepage redesign)

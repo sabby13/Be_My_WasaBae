@@ -1,17 +1,16 @@
 ﻿/**
  * garden.js
  * Adapted from the working Type Garden system in hmm.html.
- * Renders:
- *  - a top-center botanical crown that spreads left/right
- *  - the central invitation message as type-grown lettering
+ * Decorative layer only (no layout impact):
+ *  - a thin horizontal botanical crown along the top edge (center -> left/right)
+ *  - a few sparse botanical accents around the invitation
  */
 (function () {
   'use strict';
 
   const CFG = {
     boil: true,
-    recoil: 20,
-    density: 1.05
+    density: 0.45
   };
 
   class GardenScene {
@@ -31,42 +30,31 @@
         vein: '#F6F1E8'
       };
 
-      this.letters = [];
-      this.crown = []; // decorative top bush elements (drawn as anchored "glyphs")
+      this.crown = [];
+      this.accents = [];
       this.uid = 1;
       this.cache = {};
-      this.Sd = 0;
-      this.St = 0;
-      this.wrapped = false;
-      this.t0 = performance.now();
-      this.lastKey = 0;
-      this.rand = Math.random;
-      this.fa = {};
-      this.mx = null;
-      this.my = null;
       this.dpr = 1;
       this.W = 0;
       this.H = 0;
-
-      this.message = 'Would YOU go to a Sushi Restaurant with ME?';
-      this.msgIndex = 0;
-      this.msgStarted = false;
-      this.msgDone = false;
+      this.t0 = performance.now();
+      this.lt = 0;
+      this.fa = {};
+      this.mx = null;
+      this.my = null;
 
       this.bind();
       this.resize();
-      this.buildCrown();
-      this.scheduleMessage();
+      this.buildScene();
 
       const loop = () => { this.raf = requestAnimationFrame(loop); this.frame(); };
       loop();
 
+      // Rebuild accents once layout/fonts settle so they align to the HTML text.
+      setTimeout(() => this.buildAccents(), 350);
+      window.addEventListener('load', () => this.buildAccents());
       if (document.fonts) {
-        document.fonts.load('700 100px ' + this.F).then(() => {
-          this.cache = {};
-          this.layout(true);
-          this.buildCrown();
-        }).catch(() => {});
+        document.fonts.ready.then(() => this.buildAccents()).catch(() => {});
       }
     }
 
@@ -75,7 +63,7 @@
         clearTimeout(this._resizeTimer);
         this._resizeTimer = setTimeout(() => {
           this.resize();
-          this.buildCrown(true); // rebuild crown for new dimensions
+          this.buildScene(true);
         }, 80);
       });
       window.addEventListener('pointermove', e => { this.mx = e.clientX; this.my = e.clientY; });
@@ -92,276 +80,213 @@
       this.dpr = d;
       this.cv.width = Math.round(w * d);
       this.cv.height = Math.round(h * d);
-      this.layout(true);
     }
 
-    // ---------- message typing ----------
-    scheduleMessage() {
-      // Start typing after a small pause so the crown begins to establish.
-      setTimeout(() => {
-        this.msgStarted = true;
-        this.typeNext();
-      }, 650);
+    buildScene(force) {
+      const key = [this.W, this.H].join('x');
+      if (!force && this._sceneKey === key && this.crown.length) return;
+      this._sceneKey = key;
+      this.buildCrown();
+      this.buildAccents();
     }
 
-    typeNext() {
-      if (this.msgIndex >= this.message.length) {
-        this.msgDone = true;
-        return;
-      }
-      const now = performance.now();
-      const ch = this.message[this.msgIndex++];
-      this.add(ch, now);
-      this.lastKey = now;
+    // ---------- TOP CROWN (horizontal, top edge, center outward) ----------
+    buildCrown() {
+      const W = this.W, H = this.H;
+      if (!W || !H) return;
 
-      // Slightly varied pacing for an organic typewriter feel.
-      let delay = 78;
-      if (ch === ' ') delay = 110;
-      if (ch === '?') delay = 220;
-      // small pauses at phrase breaks
-      const prev = this.message[this.msgIndex - 2];
-      if (prev === ' ' && (ch === 'Y' || ch === 'S' || ch === 'w' || ch === 'M')) delay = 140;
-      setTimeout(() => this.typeNext(), delay);
-    }
+      const r = this.rng(20260413);
+      const originX = W * 0.5;
+      const originY = Math.max(16, Math.min(30, H * 0.028));
+      // Keep crown in a thin top band.
+      const S = Math.min(110, Math.max(70, W * 0.065));
+      const tBase = performance.now();
 
-    isEmphasis(idx) {
-    // "Would YOU go to a Sushi Restaurant with ME?"
-    //  0:W 1:o 2:u 3:l 4:d 5:  6:Y 7:O 8:U 9:  10:g 11:o 12:  13:t 14:o 15:  16:a 17:
-    //  18:S 19:u 20:s 21:h 22:i 23:  24:R 25:e 26:s 27:t 28:a 29:u 30:r 31:a 32:n 33:t 34:
-    //  35:w 36:i 37:t 38:h 39:  40:M 41:E 42:?
-    if (idx >= 6 && idx <= 8) return 'you';       // YOU
-    if (idx >= 18 && idx <= 33) return 'sushi';   // Sushi Restaurant
-    if (idx >= 40 && idx <= 42) return 'me';      // ME?
-    return null;
-  }
-
-  add(ch, now) {
-    const A = this.letters.filter(l => !l.dead);
-    const last = A[A.length - 1];
-    if (ch === ' ') {
-      if (last && last.ch !== ' ') { last.cut = now; this.genEnd(last, now - last.birth); }
-      this.letters.push({ ch: ' ', id: this.uid++, birth: now, els: [] });
-      this.layout(); return;
-    }
-    const same = last && last.ch !== ' ';
-    const em = this.isEmphasis(this.msgIndex - 1);
-    const l = { ch, id: this.uid++, birth: now, tb: now, ws: same ? last.ws : Math.floor(this.rand() * 1e9), wi: same ? last.wi + 1 : 0, prev: same ? last : null, em };
-    this.gen(l);
-    this.letters.push(l);
-    this.layout();
-  }
-
-    // ---------- layout ----------
-    mw(ch) {
-      if (this.cache[ch] != null) return this.cache[ch];
-      this.g.font = `700 100px ${this.F}`;
-      let w = this.g.measureText(ch).width / 100;
-      if (ch === ' ') w *= 1.4;
-      return (this.cache[ch] = w);
-    }
-
-    layoutCore(A, W, H, prevWrapped) {
-      // Target the message-stage area (below the top floral crown).
-      const stage = document.getElementById('message-stage');
-      let boxW = W * 0.84;
-      let boxH = H * 0.42;
-      let boxCX = W / 2;
-      let boxCY = H * 0.58;
-
-      if (stage) {
-        const r = stage.getBoundingClientRect();
-        boxW = Math.max(280, r.width * 0.96);
-        boxH = Math.max(180, r.height * 0.96);
-        boxCX = r.left + r.width / 2;
-        boxCY = r.top + r.height / 2;
-      }
-
-      const maxW = boxW;
-      const S0 = Math.min(boxH * 0.34, boxW * 0.16, 170);
-      const LH = 1.95;
-      const ws = A.map(l => this.mw(l.ch));
-      const words = []; let cur = null;
-      A.forEach((l, i) => {
-        if (l.ch === ' ') { if (cur) { words.push(cur); cur = null; } words.push({ sp: true, idx: [i] }); }
-        else { if (!cur) cur = { idx: [] }; cur.idx.push(i); }
+      const anchors = [];
+      const makeAnchor = (ax, ay, scale, birthDelay) => ({
+        x: ax, y: ay, S: scale,
+        birth: tBase + birthDelay,
+        lean: [0, 0],
+        els: [],
+        ch: ''
       });
-      if (cur) words.push(cur);
 
-      const lineW = (li, S) => { let e = li.length; while (e > 0 && A[li[e-1]].ch === ' ') e--; let w = 0; for (let k = 0; k < e; k++) w += ws[li[k]]; return w * S; };
-      const wrap = S => {
-        const lines = [[]]; let lw = 0;
-        for (const w of words) {
-          const ww = w.idx.reduce((s, i) => s + ws[i], 0) * S;
-          if (!w.sp && lw > 0 && lw + ww > maxW) { lines.push([]); lw = 0; }
-          lines[lines.length - 1].push(...w.idx); lw += ww;
-        }
-        return lines;
+      // One conceptual start cluster at top-center.
+      anchors.push(makeAnchor(originX, originY, S, 0));
+      anchors.push(makeAnchor(originX - S * 0.18, originY + 3, S * 0.92, 100));
+      anchors.push(makeAnchor(originX + S * 0.18, originY + 3, S * 0.92, 100));
+
+      const pCrown = {
+        roseP: 0.28,
+        leafy: 0.55,
+        dens: 0.5,
+        lean: 0,
+        big: 0.68,
+        curvy: 0.75,
+        bridgeP: 0.05,
+        w: 0.5
       };
 
-      // Prefer a wrapped editorial composition for the known message.
-      let lines = wrap(S0);
-      let S = S0;
-      // Fit down until it fits width/height
-      let lo = Math.max(24, S0 * 0.35), hi = S0;
-      for (let k = 0; k < 22; k++) {
-        const mid = (lo + hi) / 2;
-        const ls = wrap(mid);
-        const widest = Math.max(0, ...ls.map(li => lineW(li, mid)));
-        const ok = widest <= maxW && ls.length * LH * mid <= boxH * 0.98;
-        if (ok) lo = mid; else hi = mid;
-      }
-      S = lo;
-      lines = wrap(S);
+      const growSide = (anchor, dirSign, count) => {
+        const E = [];
+        let k = 0;
+        const nid = () => 800000 + Math.floor(anchor.x * 10 + anchor.y * 10) + (k++);
+        const sideAngle = dirSign === 1 ? 0 : Math.PI;
+        const reach = (W * 0.52) / S; // enough to travel from center toward edge
 
-      const n = lines.length;
-      const lh = LH * S;
-      lines.forEach((li, k) => {
-        let x = boxCX - lineW(li, S) / 2;
-        const y = boxCY + (k - (n - 1) / 2) * lh + 0.33 * S;
-        li.forEach(i => { const l = A[i], w = ws[i] * S; l.tx = x + w / 2; l.ty = y; l.tw = w; l.line = k; x += w; });
-      });
-      return { S, wrapped: n > 1, n };
-    }
-
-    layout(snap) {
-      if (!this.W) return;
-      const A = this.letters.filter(l => !l.dead);
-      if (!A.length) {
-        // default cursor position in message stage
-        const stage = document.getElementById('message-stage');
-        if (stage) {
-          const r = stage.getBoundingClientRect();
-          this.ctx_ = r.left + r.width * 0.5;
-          this.cty = r.top + r.height * 0.55;
-        } else {
-          this.ctx_ = this.W / 2; this.cty = this.H * 0.58;
+        // Primary horizontal runners along the top edge (sparse).
+        for (let i = 0; i < count; i++) {
+          const base = [dirSign * (0.02 + r() * 0.08), (r() - 0.15) * 0.04];
+          // Mostly horizontal; very slight vertical wobble.
+          const dir = sideAngle + dirSign * (0.01 + r() * 0.08);
+          const len = reach * (0.34 + i * 0.24 + r() * 0.08);
+          // Build a controlled, mostly-horizontal path (prevents hanging bouquet).
+          const pts = this.vine(base, dir, len, 0.06 + r() * 0.05, 1.4 + r() * 1.0, r() * 6.28, (r() - 0.5) * 0.06, 56);
+          this.grow(r, E, nid, { ...pCrown, roseP: 0.20 + r() * 0.12, big: 0.56 + r() * 0.10, curvy: 0.30 }, {
+            pts,
+            base,
+            dir,
+            len,
+            d0: 120 + i * 360 + r() * 120,
+            tip: r() < 0.22 ? 'rose' : (r() < 0.72 ? 'leaf' : 'curl'),
+            layer0: r() < 0.5 ? 0 : 1,
+            depth: i > 0 ? 1 : 0
+          });
         }
-        this.St = Math.min(this.H * 0.14, this.W * 0.12, 140);
-        if (snap || !this.Sd) { this.Sd = this.St; this.cx = this.ctx_; this.cy = this.cty; }
-        return;
-      }
-      const res = this.layoutCore(A, this.W, this.H, this.wrapped);
-      this.wrapped = res.wrapped;
-      A.forEach(l => { if (l.x == null) { l.x = l.tx; l.y = l.ty; } });
-      const S = res.S;
-      const last = A[A.length - 1];
-      this.St = S;
-      this.ctx_ = last ? last.tx + last.tw / 2 + 0.07 * S : this.W / 2;
-      this.cty = last ? last.ty - 0.33 * S : this.H * 0.58;
-      if (snap || !this.Sd) { this.Sd = S; this.cx = this.ctx_; this.cy = this.cty; A.forEach(l => { l.x = l.tx; l.y = l.ty; }); }
+
+        // One occasional soft dip (still near top band).
+        if (r() < 0.35) {
+          const base = [dirSign * (0.22 + r() * 0.20), 0.02];
+          const dir = sideAngle + dirSign * (0.26 + r() * 0.18);
+          this.grow(r, E, nid, { ...pCrown, roseP: 0.38, big: 0.54 + r() * 0.10, curvy: 0.75 }, {
+            base,
+            dir,
+            len: Math.min(reach * 0.24, 1.0),
+            d0: 620 + r() * 180,
+            tip: r() < 0.45 ? 'rose' : 'fan',
+            layer0: 0,
+            depth: 1
+          });
+        }
+
+        return E;
+      };
+
+      this.crown = anchors.map((anchor, idx) => {
+        const els = [];
+        const count = idx === 0 ? 3 : 2;
+        els.push(...growSide(anchor, -1, count));
+        els.push(...growSide(anchor, 1, count));
+
+        // A tiny central filler (not a hanging bouquet).
+        const E2 = [];
+        let k2 = 0;
+        const nid2 = () => 820000 + idx * 100 + (k2++);
+        if (idx === 0) {
+          const dir = -Math.PI / 2 + (r() - 0.5) * 0.6;
+          this.grow(r, E2, nid2, { ...pCrown, roseP: 0.18, big: 0.50, curvy: 0.5 }, {
+            base: [(r() - 0.5) * 0.06, 0.0],
+            dir,
+            len: 0.16 + r() * 0.10,
+            d0: 260 + r() * 120,
+            tip: r() < 0.35 ? 'rose' : 'leaf',
+            layer0: 1,
+            depth: 1
+          });
+        }
+        anchor.els = els.concat(E2);
+        return anchor;
+      });
     }
-  // ---------- top flower bush / crown ----------
-  buildCrown(keepIfSame) {
+  // ---------- INVITATION ACCENTS (sparse, 3-5 clusters total) ----------
+  buildAccents() {
     const W = this.W, H = this.H;
     if (!W || !H) return;
-    // Rebuild only when size meaningfully changes to avoid popping on small resizes.
-    const key = [W, H].join('x');
-    if (keepIfSame && this._crownKey === key && this.crown.length) return;
-    this._crownKey = key;
+    this.accents = [];
 
-    const r = this.rng(20260413);
-    const originX = W * 0.5;
-    const originY = Math.max(18, Math.min(54, H * 0.05));
-    // Scale crown relative to viewport. Keep it visible but not overwhelming on mobile.
-    const CS = Math.min(260, Math.max(120, W * 0.18, H * 0.16));
-    const tBase = performance.now();
+    const stage = document.getElementById('message-stage');
+    if (!stage) return;
+    const sr = stage.getBoundingClientRect();
+    if (!sr.width || !sr.height) return;
 
-    const makeAnchor = (ax, ay, scale) => ({
-      x: ax, y: ay, S: scale,
-      birth: tBase + r() * 250,
-      lean: [0, 0],
-      els: []
+    const you = stage.querySelector('.inv-you');
+    const line2 = stage.querySelector('.inv-line-2');
+    const me = stage.querySelector('.inv-me');
+
+    const r = this.rng(9137);
+    const tBase = performance.now() + 250;
+    const S = Math.min(120, Math.max(70, sr.width * 0.085));
+
+    const makeAnchor = (x, y, scale, delay) => ({
+      x, y, S: scale, birth: tBase + delay, lean: [0, 0], els: [], ch: ''
     });
 
-    const anchors = [];
-    // A few anchors clustered around top-center for an organic crown.
-    anchors.push(makeAnchor(originX, originY, CS));
-    anchors.push(makeAnchor(originX - CS * 0.18, originY + CS * 0.02, CS * 0.92));
-    anchors.push(makeAnchor(originX + CS * 0.18, originY + CS * 0.02, CS * 0.92));
-    anchors.push(makeAnchor(originX - CS * 0.05, originY - CS * 0.01, CS * 0.86));
-    anchors.push(makeAnchor(originX + CS * 0.05, originY - CS * 0.01, CS * 0.86));
+    const clusters = [];
 
-    const pCrown = { roseP: 0.42, leafy: 0.95 * CFG.density, dens: CFG.density, lean: 0, big: 1.0, curvy: 1.05, bridgeP: 0.25, w: 0.5 };
+    // Cluster 1: small accent above "YOU"
+    if (you) {
+      const b = you.getBoundingClientRect();
+      clusters.push({ x: b.left + b.width * 0.55, y: b.top - S * 0.08, dir: -Math.PI / 2 - 0.25, len: 0.55, tip: 'rose', delay: 0 });
+    }
 
-    const growSide = (anchor, dirSign) => {
-      // dirSign: -1 = spread left, +1 = spread right
+    // Cluster 2: thin vine near left of "Sushi Restaurant"
+    if (line2) {
+      const b = line2.getBoundingClientRect();
+      clusters.push({ x: b.left + b.width * 0.06, y: b.top + b.height * 0.35, dir: Math.PI + 0.35, len: 0.42, tip: 'leaf', delay: 180 });
+    }
+
+    // Cluster 3: accent near right end of "Sushi Restaurant"
+    if (line2) {
+      const b = line2.getBoundingClientRect();
+      clusters.push({ x: b.right - b.width * 0.06, y: b.top + b.height * 0.15, dir: -0.35, len: 0.58, tip: 'rose', delay: 320 });
+    }
+
+    // Cluster 4: small accent near "ME?"
+    if (me) {
+      const b = me.getBoundingClientRect();
+      clusters.push({ x: b.left + b.width * 0.6, y: b.bottom - S * 0.05, dir: Math.PI / 2 - 0.2, len: 0.38, tip: 'fan', delay: 460 });
+    }
+
+    // Total: 4 clusters. Keep sparse.
+    clusters.slice(0, 4).forEach((c, idx) => {
+      const a = makeAnchor(c.x, c.y, S * (0.82 + (idx % 2) * 0.1), c.delay);
       const E = [];
       let k = 0;
-      const nid = () => (anchor === anchors[0] ? 800000 : 810000) + Math.floor(anchor.x + anchor.y) * 10 + (k++);
-      const sideAngle = dirSign === 1 ? 0 : Math.PI;
+      const nid = () => 900000 + idx * 1000 + (k++);
+      const p = { roseP: 0.45, leafy: 0.55, dens: 0.55, lean: 0, big: 0.72, curvy: 0.9, bridgeP: 0.0, w: 0.5 };
 
-      // Main sweeping branches along the top edge, spreading outward.
-      for (let i = 0; i < 3; i++) {
-        const base = [dirSign * (0.02 + r() * 0.12), (r() - 0.3) * 0.08];
-        // Mostly horizontal outward, with slight downward/upward wobble.
-        const dir = sideAngle + dirSign * (0.06 + r() * 0.42) * (r() < 0.7 ? 1 : -0.4);
-        const len = 0.95 + r() * 0.8 + i * 0.12;
-        this.grow(r, E, nid, { ...pCrown, roseP: 0.38 + r() * 0.22, big: 0.9 + r() * 0.35 }, {
-          base, dir, len, d0: 80 + i * 220 + r() * 120,
-          tip: i === 0 ? 'rose' : (r() < 0.45 ? 'rose' : (r() < 0.7 ? 'fan' : 'curl')),
-          layer0: r() < 0.5 ? 0 : 1
+      // One primary stem
+      this.grow(r, E, nid, p, {
+        base: [0, 0],
+        dir: c.dir,
+        len: c.len,
+        d0: 0,
+        tip: c.tip,
+        layer0: idx % 2 === 0 ? 1 : 0,
+        depth: 0
+      });
+
+      // Optional tiny secondary stem for only 2 clusters (keeps total sparse)
+      if (idx === 0 || idx === 2) {
+        this.grow(r, E, nid, { ...p, roseP: 0.3, big: 0.58 }, {
+          base: [(r() - 0.5) * 0.08, (r() - 0.5) * 0.04],
+          dir: c.dir + (idx === 0 ? -0.7 : 0.7),
+          len: c.len * 0.55,
+          d0: 140,
+          tip: r() < 0.5 ? 'leaf' : 'curl',
+          layer0: 0,
+          depth: 1
         });
       }
 
-      // A drooping branch that descends slightly into the hero area.
-      for (let i = 0; i < 2; i++) {
-        const base = [dirSign * (0.08 + r() * 0.22), 0.02 + r() * 0.06];
-        // Outward and downward.
-        const dir = sideAngle + dirSign * (0.55 + r() * 0.45);
-        const len = 0.55 + r() * 0.5;
-        this.grow(r, E, nid, { ...pCrown, roseP: 0.48, big: 0.85 + r() * 0.3, curvy: 1.2 }, {
-          base, dir, len, d0: 260 + i * 260 + r() * 100,
-          tip: r() < 0.5 ? 'rose' : 'fan',
-          layer0: r() < 0.5 ? 0 : 1
-        });
-      }
-
-      // A small curl near the top edge for richness.
-      if (r() < 0.9) {
-        const base = [dirSign * r() * 0.15, -0.01];
-        const dir = -Math.PI / 2 + dirSign * (0.2 + r() * 0.6);
-        this.grow(r, E, nid, { ...pCrown, roseP: 0.25, big: 0.75 + r() * 0.2 }, {
-          base, dir, len: 0.35 + r() * 0.35, d0: 120 + r() * 160,
-          tip: r() < 0.5 ? 'curl' : 'leaf',
-          layer0: 1
-        });
-      }
-      return E;
-    };
-
-    // Build crown: for each anchor grow both left and right.
-    this.crown = [];
-    anchors.forEach((anchor, idx) => {
-      const els = [];
-      // leftward and rightward
-      els.push(...growSide(anchor, -1));
-      els.push(...growSide(anchor, 1));
-      // A few central fillers (near top middle, slight droop)
-      const E2 = [];
-      let k2 = 0;
-      const nid2 = () => 820000 + idx * 1000 + (k2++);
-      for (let i = 0; i < 2; i++) {
-        const dir = -Math.PI / 2 + (r() - 0.5) * 1.4;
-        this.grow(r, E2, nid2, { ...pCrown, roseP: 0.35, big: 0.8 + r() * 0.25 }, {
-          base: [(r() - 0.5) * 0.25, r() * 0.05],
-          dir,
-          len: 0.35 + r() * 0.35,
-          d0: 180 + i * 180 + r() * 120,
-          tip: r() < 0.45 ? 'rose' : 'fan',
-          layer0: r() < 0.5 ? 0 : 1
-        });
-      }
-      anchor.els = els.concat(E2);
-      // give anchors slight stagger
-      anchor.birth = tBase + idx * 90 + r() * 120;
-      this.crown.push(anchor);
+      a.els = E;
+      this.accents.push(a);
     });
   }
   // ---------- math ----------
   h(n) { const x = Math.sin(n) * 43758.5453; return x - Math.floor(x); }
   spr(t, k = 7, w = 16) { if (t <= 0) return 0; return 1 - Math.exp(-t * k) * Math.cos(t * w); }
   eo(t) { if (t <= 0) return 0; if (t >= 1) return 1; return 1 - Math.pow(1 - t, 3); }
-  eb(t) { if (t <= 0) return 0; if (t >= 1) return 1; const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); }
   rng(seed) {
     let s = seed | 0;
     return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -397,8 +322,7 @@
     return {
       fill: (p, col) => { g.beginPath(); this.path(g, p, true); g.fillStyle = col; g.fill(); },
       stroke: (p, col, w) => { g.beginPath(); this.path(g, p, false); g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(); },
-      rect: (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); },
-      text: (ch, x, y, S, col) => { g.font = `700 ${S}px ${this.F}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = col; g.fillText(ch, x, y); }
+      rect: (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); }
     };
   }
   vine(base, dir, len, amp, waves, ph, bend, n) {
@@ -433,10 +357,6 @@
   layerAt(segs, u) { for (const s of segs) if (u >= s.u0 && u <= s.u1) return s.layer; return segs[segs.length - 1].layer; }
 
   // ---------- growth (from hmm.html) ----------
-  wordParams(ws) {
-    const r = this.rng(ws * 7 + 13), dens = CFG.density;
-    return { roseP: 0.3 + r() * 0.3, leafy: (0.6 + r() * 0.8) * dens, dens, lean: (r() - 0.5) * 0.6, big: 0.85 + r() * 0.45, curvy: 0.8 + r() * 0.6, bridgeP: Math.min(0.95, (0.45 + r() * 0.35) * dens), w: 0.5 };
-  }
   grow(r, E, nid, p, o) {
     const tip = o.tip || (r() < p.roseP ? 'rose' : r() < 0.45 ? 'fan' : r() < 0.6 ? 'leaf' : 'curl');
     let P = o.pts || this.vine(o.base, o.dir, o.len, (0.35 + r() * 0.45) * p.curvy, 1 + r() * 1.6, r() * 6.28, (r() - 0.5) * 1.2, 40);
@@ -455,7 +375,6 @@
     const [tp, ta] = this.at(P, 1), td = o.d0 + dur * 0.8, tl = this.layerAt(segs, 1);
     if (tip === 'rose') {
       const R = (0.13 + r() * 0.15) * p.big * (o.depth ? 0.75 : 1);
-      // legibility: a rose sitting over the letter body mostly goes behind it
       const over = tp[1] > -0.78 && tp[1] < 0.05 && Math.abs(tp[0]) < p.w * 0.5;
       const layer = over ? (r() < 0.22 ? 1 : 0) : (r() < 0.6 ? 1 : tl);
       E.push({ t: 'rose', id: nid(), x: tp[0], y: tp[1], R, rot: (r() - 0.5) * 1.0, ph1: r() * 6.28, ph2: r() * 6.28, turns: 1.8 + r() * 1, layer, d0: td });
@@ -472,40 +391,7 @@
     }
     return P;
   }
-  gen(l) {
-    const r = this.rng((l.ws ^ Math.imul(l.wi + 1, 2654435761)) + Math.floor(this.rand() * 1e6));
-    const p = this.wordParams(l.ws), E = []; let k0 = 0; const nid = () => l.id * 100 + (k0++);
-    const w = this.mw(l.ch), inX = () => (r() - 0.5) * w * 0.7; p.w = w;
-    const nUp = 1 + (r() < 0.45 * p.dens ? 1 : 0);
-    for (let i = 0; i < nUp; i++) {
-      this.grow(r, E, nid, p, { base: [inX(), -r() * 0.3], dir: -Math.PI / 2 + p.lean * 0.5 + (r() - 0.5) * 0.7, len: 0.6 + r() * 0.5, d0: 40 + i * 130, tip: l.wi === 0 && i === 0 ? 'rose' : null });
-    }
-    if (r() < 0.4 * p.dens) this.grow(r, E, nid, p, { base: [inX(), -0.1 - r() * 0.35], dir: Math.PI / 2 + (r() - 0.5) * 0.8, len: 0.35 + r() * 0.35, d0: 160 });
-    if (l.prev && r() < p.bridgeP) {
-      const px = -(this.mw(l.prev.ch) + w) / 2;
-      const a = [inX(), -0.05 - r() * 0.55], b = [px + (r() - 0.5) * 0.25, -0.05 - r() * 0.55];
-      const bulge = (r() < 0.55 ? -1 : 1) * (0.4 + r() * 0.4), dx = b[0] - a[0];
-      let P = this.bez(a, [a[0] + dx * 0.15, a[1] + bulge], [b[0] - dx * 0.15, b[1] + bulge * 0.9], b, 40);
-      if (r() < 0.45) P = P.slice(0, Math.floor(P.length * (0.7 + r() * 0.2)));
-      this.grow(r, E, nid, p, { pts: P, len: Math.abs(dx) + Math.abs(bulge), d0: 90, tip: r() < 0.5 ? 'curl' : r() < 0.5 ? 'leaf' : 'rose' });
-    }
-    if (l.wi === 0) this.grow(r, E, nid, p, { base: [-w * 0.3, -0.15 - r() * 0.4], dir: Math.PI + (r() - 0.5) * 1.2, len: 0.45 + r() * 0.3, d0: 120, tip: 'curl' });
-    l.els = E;
-    l.endEls = null;
-    const T = [], tr = this.rng(l.id * 977 + Math.floor(this.rand() * 1e6));
-    this.grow(tr, T, () => l.id * 100 + 90 + T.length, p, { base: [w * 0.25, -0.1 - tr() * 0.45], dir: (tr() - 0.5) * 1.4, len: 0.45 + tr() * 0.25, d0: 0, tip: 'curl', depth: 1 });
-    l.tend = T.filter(e => e.t === 'stem').slice(0, 1);
-  }
-  genEnd(l, rel) {
-    const r = this.rng(l.ws + l.wi * 31 + Math.floor(this.rand() * 1e6)), p = this.wordParams(l.ws), E = [];
-    let k0 = 50; const nid = () => l.id * 100 + (k0++);
-    const w = this.mw(l.ch), n = 1 + Math.floor(r() * 2.5); p.w = w;
-    for (let i = 0; i < n; i++) {
-      const dir = -Math.PI / 2 + 0.6 + (i - (n - 1) / 2) * 0.9 + (r() - 0.5) * 0.4;
-      this.grow(r, E, nid, p, { base: [(r() - 0.2) * w * 0.6, -r() * 0.5], dir, len: 0.4 + r() * 0.45, d0: rel + 40 + i * 90, depth: 1, tip: i === 0 || r() < 0.5 ? 'rose' : 'fan' });
-    }
-    l.endEls = E;
-  }
+
   // ---------- drawing (from hmm.html) ----------
   strokeRange(B, P, a, b, col, w) {
     const n = P.length - 1, ia = a * n, ib = b * n;
@@ -538,7 +424,6 @@
       if (tm) { const k = (dx * ux + dy * uy) * sq; dx += k * ux + tl[0] * R * z; dy += k * uy + tl[1] * R * z; }
       return [cx + dx, cy + dy];
     };
-    // petals, back to front: [cx, cy, rx, ry, angle, depth, edge]
     const P = [
       [0, -0.36, 0.56, 0.54, 0, 0, 0],
       [-0.5, -0.06, 0.6, 0.6, -0.35, 0, 0],
@@ -551,7 +436,7 @@
     P.forEach((q, i) => {
       const s = this.spr((a - i * st) / 1000, 8, 14); if (s <= 0.001) return;
       const open = (1 - Math.min(1, s)) * (q[0] < 0 ? 0.5 : -0.5), ang = q[4] + open, ca = Math.cos(ang), sa = Math.sin(ang);
-      const pt = (th, j) => {
+      const pt = (th) => {
         const rr = 1 + 0.08 * Math.sin(3 * th + e.ph1 + i) + 0.04 * Math.sin(5 * th + e.ph2);
         const lx = Math.cos(th) * q[2] * rr, ly = Math.sin(th) * q[3] * rr;
         const px = q[0] + lx * ca - ly * sa, py = q[1] + lx * sa + ly * ca;
@@ -591,64 +476,42 @@
     this.fa[e.id] = c;
     return c;
   }
-
-  _textStyled(_g, ch, x, y, S, col, style) {
-    const g = this.g;
-    g.font = style + ' ' + S + 'px ' + this.F;
-    g.textAlign = 'center';
-    g.textBaseline = 'alphabetic';
-    g.fillStyle = col;
-    g.fillText(ch, x, y);
-  }
-
   // ---------- render ----------
   frame() {
-    const now = performance.now(), dt = Math.min(64, now - (this.lt || now)); this.lt = now;
+    const now = performance.now();
+    this.lt = now;
     if (!this.W) return;
-    const k = 1 - Math.exp(-dt / 80);
-    this.Sd += (this.St - this.Sd) * k;
-    this.cx += (this.ctx_ - this.cx) * k; this.cy += (this.cty - this.cy) * k;
-    for (const l of this.letters) if (!l.dead && l.tx != null) { l.x += (l.tx - l.x) * k; l.y += (l.ty - l.y) * k; }
     this.paint(now);
   }
 
   paint(now) {
     const g = this.g, d = this.dpr;
     g.setTransform(d, 0, 0, d, 0, 0);
-    g.fillStyle = this.C.bg;
-    g.fillRect(0, 0, this.W, this.H);
+    g.clearRect(0, 0, this.W, this.H);
 
     const B = this.backend(g);
     this.cc = this.C;
     this._now = now;
 
-    // Draw crown (top bush) first so it sits as a header layer.
-    this.renderGroup(B, now, this.crown, this.crownScaleState());
+    // Top crown (thin horizontal band).
+    this.renderGroup(B, now, this.crown, { C: this.C, boil: CFG.boil, speed: 1, wither: 260, face: true });
 
-    // Draw message letters.
-    this.renderGroup(B, now, this.letters, this.messageState());
-  }
-
-  crownScaleState() {
-    // Crown uses its own S stored per anchor.
-    return { S: 1, C: this.C, boil: CFG.boil, recoil: CFG.recoil, speed: 1, wither: 260, face: true, useAnchorS: true, textAll: false };
-  }
-  messageState() {
-    return { S: this.Sd, C: this.C, boil: CFG.boil, recoil: CFG.recoil, speed: 1, wither: 260, face: true, textAll: false };
+    // Sparse invitation accents.
+    this.renderGroup(B, now, this.accents, { C: this.C, boil: CFG.boil, speed: 1, wither: 260, face: true });
   }
 
   renderGroup(B, now, L, st) {
-    const S = st.S, act = L.filter(l => !l.dead), sp = st.speed || 1;
+    const act = L.filter(l => !l.dead), sp = st.speed || 1;
     this.cc = st.C;
     this._now = now;
     this.perch = [];
     if (st.face) for (const l of L) {
       let tx = 0, ty = 0;
-      const lS = st.useAnchorS ? (l.S || S) : S;
+      const lS = l.S || 100;
       const lx = l.x != null ? l.x : 0;
       const ly = l.y != null ? l.y : 0;
-      if (this.mx != null && !l.dead && l.ch !== ' ' && l.ch !== '') {
-        const dx = this.mx - lx, dy = this.my - (ly - lS * 0.6), dist = Math.hypot(dx, dy), reach = Math.max(260, lS * 3.2);
+      if (this.mx != null && !l.dead) {
+        const dx = this.mx - lx, dy = this.my - (ly - lS * 0.6), dist = Math.hypot(dx, dy), reach = Math.max(220, lS * 2.6);
         if (dist < reach && dist > 1) { const w = 1 - dist / reach, s = w * w * (3 - 2 * w); tx = dx / dist * s; ty = dy / dist * s; }
       }
       const c = l.lean || (l.lean = [0, 0]);
@@ -658,11 +521,14 @@
     const kd = l => l.dead ? 1 - this.eo((now - l.dead) / st.wither) : 1;
     const draw = layer => {
       for (const l of L) {
-        if (l.ch === ' ' || !l.els) continue;
-        const lS = st.useAnchorS ? (l.S || S) : S;
+        if (!l.els) continue;
+        const lS = l.S || 100;
         const age = (now - (l.birth || 0)) * sp, kk = kd(l);
         const amp = st.boil ? Math.max(0.8, lS * 0.01) : 0;
-        const each = e => { if (e.t === 'stem') this.drawStem(B, e, l, lS, age, kk, st, f, amp, layer); else if (e.layer === layer) this.drawEl(B, e, l, lS, age, kk, st, f, amp); };
+        const each = e => {
+          if (e.t === 'stem') this.drawStem(B, e, l, lS, age, kk, st, f, amp, layer);
+          else if (e.layer === layer) this.drawEl(B, e, l, lS, age, kk, st, f, amp);
+        };
         l.els.forEach(each);
         if (l.endEls) l.endEls.forEach(each);
         const i = act.indexOf(l), nx = i >= 0 ? act[i + 1] : null;
@@ -674,19 +540,6 @@
       }
     };
     draw(0);
-    // draw letters (only for message group; crown anchors have no char)
-    if (!st.useAnchorS) {
-      for (const l of L) {
-        if (l.ch === ' ' || l.ch === '' || (!st.textAll && l.dead)) continue;
-        let size = S;
-        let style = '700';
-        if (l.em === 'you') { size = S * 1.18; style = 'italic 700'; }
-        else if (l.em === 'me') { size = S * 1.12; style = 'italic 700'; }
-        else if (l.em === 'sushi') { size = S * 1.04; }
-        // draw with emphasis
-        this._textStyled(B.g || null, l.ch, l.x, l.y, size, st.C.text, style);
-      }
-    }
     draw(1);
   }
 
@@ -695,14 +548,14 @@
       const t = (this._now - l.birth) * (st.speed || 1) / 1000;
       if (t > 0 && t < 2.5) {
         const hh = Math.max(0, ((l.y || 0) - y) / S), dmp = Math.exp(-t * 3.2), dir = ((l.id || 0) % 2 ? 1 : -1);
-        x += S * 0.07 * hh * dmp * Math.sin(t * 11) * dir;
-        y += S * 0.035 * hh * dmp * Math.sin(t * 11 + 1.2);
+        x += S * 0.05 * hh * dmp * Math.sin(t * 11) * dir;
+        y += S * 0.025 * hh * dmp * Math.sin(t * 11 + 1.2);
       }
     }
     if (st.face && l.lean) {
       const hh = Math.min(2.5, Math.max(0, ((l.y || 0) - y) / S)), f = hh * hh * 0.5 + hh * 0.5;
-      x += l.lean[0] * S * 0.1 * f;
-      y += l.lean[1] * S * 0.05 * f;
+      x += l.lean[0] * S * 0.08 * f;
+      y += l.lean[1] * S * 0.04 * f;
     }
     return st.warp ? st.warp(x, y, l) : [x, y];
   }
