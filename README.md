@@ -4,7 +4,11 @@ This is an adorable interactive webpage designed to charm your favorite person w
 **"Would YOU go to a Sushi Restaurant with ME?"**
 
 ## 📸Preview
+<<<<<<< HEAD
 ![Screenshot 2025-04-18 150105](https://github.com/user-attachments/assets/a4dfbad9-6eec-4817-83c3-7aeeffa682f6)
+=======
+![alt text](<Screenshot 2025-04-18 150105-1.png>)
+>>>>>>> 9bb4d4c (WIP: homepage redesign)
 
 
 ## 💡 Features
@@ -30,8 +34,12 @@ This is an adorable interactive webpage designed to charm your favorite person w
 
 
 ## 🧠 Ideas to Improve
+<<<<<<< HEAD
 - Make it mobile-responsive, cause the NO button joke doesnt work
 - 
+=======
+- Make it mobile-responsive
+>>>>>>> 9bb4d4c (WIP: homepage redesign)
 
 
 ## 🤍 Made with love
