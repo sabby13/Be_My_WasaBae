@@ -128,86 +128,73 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(56px, 10vw, 170px);
+  gap: clamp(36px, 7vw, 80px);
   position: relative;
   z-index: 5;
-  min-height: 56px;
+  min-height: 76px;
 }
 
 .action-btn {
   appearance: none;
   -webkit-appearance: none;
-  background: transparent;
   border: none;
-  padding: 14px 18px; /* invisible tap target padding */
+  width: clamp(136px, 14vw, 164px);
+  height: clamp(62px, 7vw, 76px);
+  padding: 0 18px;
   margin: 0;
+  border-radius: 16px;
   font-family: 'Playfair Display', Georgia, serif;
-  font-size: clamp(30px, 3.2vw, 42px);
+  font-size: clamp(30px, 3vw, 38px);
   font-weight: 500;
   letter-spacing: 0.01em;
-  text-transform: none;
-  color: #141210;
+  line-height: 1;
+  color: #F6F1E8; /* same cream as page background */
   cursor: pointer;
   position: relative;
-  line-height: 1;
-  transition: transform 0.25s ease, color 0.25s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.22s ease;
   -webkit-tap-highlight-color: transparent;
+  box-shadow: none;
 }
 
 .action-label {
   position: relative;
   display: inline-block;
-  padding: 4px 2px;
+  padding: 0;
 }
 
 .action-label::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: -6px;
-  width: 100%;
-  height: 1.5px;
-  background: currentColor;
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.25s ease;
-  border-radius: 2px;
-}
-
-.action-btn:hover .action-label::after,
-.action-btn:focus-visible .action-label::after {
-  transform: scaleX(1);
+  content: none;
 }
 
 .action-btn:focus-visible {
-  outline: 1px solid #141210;
-  outline-offset: 8px;
+  outline: 2px solid #141210;
+  outline-offset: 4px;
 }
 
-/* YES: stays black, restrained green underline */
-.action-btn-yes:hover,
-.action-btn-yes:focus-visible {
-  color: #141210;
-  transform: translateY(-1px);
-}
-.action-btn-yes .action-label::after {
+/* YES: botanical green */
+.action-btn-yes {
   background: #7FD18B;
 }
+.action-btn-yes:hover,
+.action-btn-yes:focus-visible {
+  transform: translateY(-2px) scale(1.04);
+}
 
-/* NO: stays black, rose-red underline; runaway behavior preserved by JS */
+/* NO: exact rose red from garden.js; runaway behavior preserved by JS */
 .action-btn-no {
-  position: relative;
+  background: #E83A2D;
   white-space: nowrap;
   will-change: transform;
   touch-action: manipulation;
-  transition: color 0.25s ease; /* no transform transition: runaway must stay immediate */
+  transition: none; /* runaway must stay immediate */
 }
 .action-btn-no:hover,
 .action-btn-no:focus-visible {
-  color: #141210;
-}
-.action-btn-no .action-label::after {
-  background: #E83A2D;
+  /* visual hover kept minimal; transform is controlled by JS during runaway */
+  filter: none;
 }
 
 /* ============ Existing later-state elements (kept functional) ============ */
