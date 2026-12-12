@@ -2,6 +2,52 @@
 const yesBtn = document.getElementById("yes-btn");
 const response = document.getElementById("response");
 const gifContainer = document.getElementById("gif-container");
+
+// Intro sequence: garden grows -> invitation reveals -> buttons reveal
+(() => {
+  const stage = document.getElementById('message-stage');
+  const actions = document.getElementById('actions');
+  if (!stage || !actions) return;
+
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const revealActions = () => actions.classList.add('is-revealed');
+  const revealInvitation = () => {
+    if (stage.classList.contains('is-revealed')) {
+      revealActions();
+      return;
+    }
+    stage.classList.add('is-revealed');
+    if (reduce) {
+      revealActions();
+      return;
+    }
+    // After invitation reveal completes, reveal controls.
+    const onDone = (e) => {
+      if (e.target !== stage || e.propertyName !== 'opacity') return;
+      stage.removeEventListener('transitionend', onDone);
+      revealActions();
+    };
+    stage.addEventListener('transitionend', onDone);
+    // Safety fallback only (if transitionend is missed).
+    setTimeout(() => {
+      if (!actions.classList.contains('is-revealed')) revealActions();
+    }, 1000);
+  };
+
+  if (reduce) {
+    revealInvitation();
+    return;
+  }
+
+  window.addEventListener('gardenIntroComplete', () => {
+    revealInvitation();
+  }, { once: true });
+
+  // Safety fallback: never leave content permanently hidden if event is missed.
+  setTimeout(() => {
+    if (!stage.classList.contains('is-revealed')) revealInvitation();
+  }, 8000);
+})();
 const secretBtn = document.getElementById("secret-btn");
 const overlay = document.getElementById("overlay");
 const closePopup = document.getElementById("close-popup");

@@ -198,6 +198,31 @@ body {
   filter: none;
 }
 
+/* ============ Intro reveal sequence (content hidden only when JS is active) ============ */
+.js .message-stage {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 700ms ease-out, transform 700ms ease-out;
+}
+.js .actions {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 500ms ease-out, transform 500ms ease-out;
+}
+.js .message-stage.is-revealed,
+.js .actions.is-revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .js .message-stage,
+  .js .actions {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
 /* ============ Existing later-state elements (kept functional) ============ */
 #response {
   position: fixed;

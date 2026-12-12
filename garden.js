@@ -102,7 +102,8 @@
     this.cache = {};
     this.rand = this.rng(20260413);
 
-    const tBase = performance.now();
+    const _reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const tBase = _reduceMotion ? (performance.now() - 100000) : performance.now();
 
     // --- TOP HORIZONTAL GUIDE (across upper portion) ---
     const topText = 'bloom garden bloom garden bloom garden bloom';
@@ -295,6 +296,13 @@
     });
 
     this.letters = all;
+    this._introEnd = this.computeIntroEnd();
+
+    // Reduced motion: reveal content immediately (garden still renders; no prolonged sequencing).
+    if (!this._introDispatched && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this._introDispatched = true;
+      window.dispatchEvent(new CustomEvent('gardenIntroComplete'));
+    }
   }
   // ---------- measurement ----------
   mw(ch) {
@@ -582,11 +590,38 @@
     return c;
   }
 
+  computeIntroEnd() {
+    let maxT = 0;
+    for (const l of this.letters) {
+      if (!l.els) continue;
+      const base = l.birth || 0;
+      for (const e of l.els) {
+        if (e.t === 'stem') maxT = Math.max(maxT, base + (e.d0 || 0) + (e.dur || 0));
+        else maxT = Math.max(maxT, base + (e.d0 || 0) + 900);
+      }
+      if (l.endEls) for (const e of l.endEls) {
+        if (e.t === 'stem') maxT = Math.max(maxT, base + (e.d0 || 0) + (e.dur || 0));
+        else maxT = Math.max(maxT, base + (e.d0 || 0) + 900);
+      }
+    }
+    // small buffer so the growth feels substantially complete
+    return maxT + 650;
+  }
+
+  maybeDispatchIntroComplete(now) {
+    if (this._introDispatched) return;
+    if (!this._introEnd) return;
+    if (now < this._introEnd) return;
+    this._introDispatched = true;
+    window.dispatchEvent(new CustomEvent('gardenIntroComplete'));
+  }
+
   // ---------- render (shared by typing view + poster) ----------
   frame() {
     this.lt = performance.now();
     if (!this.W) return;
     this.paint(this.lt);
+    this.maybeDispatchIntroComplete(this.lt);
   }
 
   paint(now) {
