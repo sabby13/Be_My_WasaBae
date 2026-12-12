@@ -148,7 +148,7 @@ function createHeartBurst() {
     const centerX = window.innerWidth / 2;
     const centerY = window.innerHeight / 2;
 
-    const heartCount = 90;
+    const heartCount = 30;
     const maxDist = Math.max(window.innerWidth, window.innerHeight) * 0.85;
     for (let i = 0; i < heartCount; i++) {
         const heart = document.createElement("img");
