@@ -148,30 +148,32 @@ function createHeartBurst() {
     const centerX = window.innerWidth / 2;
     const centerY = window.innerHeight / 2;
 
-    for (let i = 0; i < 30; i++) {
+    const heartCount = 90;
+    const maxDist = Math.max(window.innerWidth, window.innerHeight) * 0.85;
+    for (let i = 0; i < heartCount; i++) {
         const heart = document.createElement("img");
         heart.src = "heart.png";
         heart.classList.add("heart");
         document.body.appendChild(heart);
 
         const angle = Math.random() * Math.PI * 2;
-        const speed = Math.random() * 300 + 100;
-        const moveX = Math.cos(angle) * speed;
-        const moveY = Math.sin(angle) * speed;
+        const dist = Math.random() * maxDist + 80;
+        const moveX = Math.cos(angle) * dist;
+        const moveY = Math.sin(angle) * dist;
 
-        heart.style.left = `${centerX - 25}px`;
-        heart.style.top = `${centerY - 25}px`;
+        heart.style.left = `${centerX - 130}px`;
+        heart.style.top = `${centerY - 130}px`;
 
         heart.animate([
             { transform: `translate(0, 0) scale(1)`, opacity: 1 },
-            { transform: `translate(${moveX}px, ${moveY}px) scale(0.5)`, opacity: 0 }
+            { transform: `translate(${moveX}px, ${moveY}px) scale(0.6)`, opacity: 0 }
         ], {
-            duration: 1500,
+            duration: 1800,
             easing: "ease-out",
             fill: "forwards"
         });
 
-        setTimeout(() => heart.remove(), 2000);
+        setTimeout(() => heart.remove(), 2300);
     }
 }
 

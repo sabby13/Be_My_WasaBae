@@ -365,7 +365,7 @@ body {
 
 .heart {
   position: fixed;
-  width: 130px;
+  width: 260px;
   z-index: 1000;
   pointer-events: none;
 }
