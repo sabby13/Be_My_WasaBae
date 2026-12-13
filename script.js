@@ -201,6 +201,15 @@ yesBtn.addEventListener("click", () => {
     yesBtn.classList.add("fade-out");
     noBtn.classList.add("fade-out");
 
+    // Once the rose animation starts, fade out the background homepage
+    // (garden + invitation) since it's no longer needed.
+    const gardenLayer = document.getElementById("garden-cv");
+    const homeMain = document.querySelector("main");
+    setTimeout(() => {
+        if (homeMain) homeMain.classList.add("fade-out");
+        if (gardenLayer) gardenLayer.classList.add("fade-out");
+    }, 220);
+
     // Show GIF after delay
     setTimeout(() => {
         gifContainer.style.display = "block";
