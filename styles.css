@@ -289,14 +289,24 @@ body {
 
 #secret-btn {
   position: absolute;
+  width: 100px;
+  aspect-ratio: 1391 / 743;
+  overflow: hidden;
   background: none;
   border: none;
-  font-size: 50px;
   cursor: pointer;
   animation: pulse 1.5s infinite;
   z-index: 1001;
-  line-height: 1;
-  padding: 8px;
+  padding: 0;
+}
+
+#secret-letter {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  pointer-events: none;
 }
 
 @keyframes pulse {
