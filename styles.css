@@ -390,29 +390,6 @@ body {
   pointer-events: none;
 }
 
-.sakura {
-  position: fixed;
-  width: 75px;
-  height: 75px;
-  background-image: url('sakura.png');
-  background-size: contain;
-  background-repeat: no-repeat;
-  pointer-events: none;
-  z-index: 1;
-  animation: fall linear infinite;
-}
-
-@keyframes fall {
-  0% {
-    transform: translateY(-100px) rotate(0deg);
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(100vh) rotate(360deg);
-    opacity: 0;
-  }
-}
-
 /* ============ Responsive ============ */
 @media (max-width: 900px) {
   .home {

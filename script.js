@@ -184,7 +184,6 @@ function createHeartBurst() {
 
 // YES click handler
 yesBtn.addEventListener("click", () => {
-    startSakura();
     let burstInterval = setInterval(createHeartBurst, 200);
 
     setTimeout(() => {
@@ -249,24 +248,3 @@ closePopup.addEventListener("click", () => {
     overlay.style.display = "none";
     document.body.classList.remove("dim-background");
 });
-
-// Sakura petals (kept for later use; do not start on initial screen)
-let sakuraInterval = null;
-function createSakura() {
-    const petal = document.createElement("div");
-    petal.classList.add("sakura");
-    document.body.appendChild(petal);
-
-    const startX = Math.random() * window.innerWidth;
-    const duration = Math.random() * 5 + 5;
-
-    petal.style.left = `${startX}px`;
-    petal.style.animationDuration = `${duration}s`;
-
-    setTimeout(() => petal.remove(), duration * 1000);
-}
-
-function startSakura() {
-    if (sakuraInterval) return;
-    sakuraInterval = setInterval(createSakura, 300);
-}
