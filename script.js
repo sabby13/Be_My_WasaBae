@@ -67,8 +67,8 @@ const gifContainer = document.getElementById("gif-container");
       i++;
       placeCursor();
       // Smooth, human-ish typing rhythm with no mechanical pauses.
-      let delay = 22 + Math.random() * 16;
-      if (ch === ' ') delay = 16;
+      let delay = 34 + Math.random() * 22;
+      if (ch === ' ') delay = 24;
       setTimeout(step, delay);
     };
     step();
