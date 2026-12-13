@@ -18,7 +18,11 @@ const gifContainer = document.getElementById("gif-container");
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const nodes = [];
     while (walker.nextNode()) {
-      if (walker.currentNode.nodeValue && walker.currentNode.nodeValue.length) nodes.push(walker.currentNode);
+      const node = walker.currentNode;
+      // Only type the actual words; skip HTML formatting whitespace so there are no pauses.
+      if (!node.nodeValue || !node.nodeValue.trim().length) continue;
+      if (!node.parentElement || !node.parentElement.closest('.inv-word')) continue;
+      nodes.push(node);
     }
     nodes.forEach(node => {
       const frag = document.createDocumentFragment();
@@ -62,9 +66,9 @@ const gifContainer = document.getElementById("gif-container");
       const ch = chars[i].ch;
       i++;
       placeCursor();
-      let delay = 38;
-      if (ch === ' ') delay = 22;
-      else if (/[A-Z?]/.test(ch)) delay = 44;
+      // Smooth, human-ish typing rhythm with no mechanical pauses.
+      let delay = 22 + Math.random() * 16;
+      if (ch === ' ') delay = 16;
       setTimeout(step, delay);
     };
     step();
