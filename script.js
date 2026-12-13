@@ -88,7 +88,8 @@ const gifContainer = document.getElementById("gif-container");
     }
 
     runTypewriter(chars, () => {
-      revealActions();
+      // 2s pause after the tagline, then fade the buttons in.
+      setTimeout(revealActions, 2000);
     });
   };
 
