@@ -21,6 +21,7 @@
       this.opts = opts;
       this.mode = opts.mode || 'home';
       this.responseText = opts.text || '';
+      this.scatter = !!opts.scatter;
       this.cv = document.getElementById(opts.canvasId || 'garden-cv');
       if (!this.cv) return;
       this.g = this.cv.getContext('2d');
@@ -328,6 +329,9 @@
     const tBase = reduce ? (performance.now() - 100000) : performance.now();
     const text = (this.responseText || 'I always knew you were gonna say YES!').replace(/\s+/g, ' ').trim();
     const words = text.split(' ');
+    const scatterRand = this.rng(20261214 * 31 + 5);
+    this._scatterAnimate = this.scatter && !reduce;
+    this._scatterStart = tBase;
 
     // Choose a font size, then wrap the words to fit the viewport width.
     let S = Math.min(92, Math.max(46, W * 0.062));
@@ -399,8 +403,14 @@
           const ww = this.mw(ch) * S;
           const cx = x + ww / 2;
           const dist = Math.abs(cx - W / 2);
-          const delay = Math.min(1100, dist * 0.55) + k * 90;
+          const delay = this.scatter ? 0 : Math.min(1100, dist * 0.55) + k * 90;
           const l = mk(ch, cx, y, ws, wi + i, prev, delay);
+          if (this.scatter) {
+            l.b = 150 + scatterRand() * 2400;
+            l.d = 4700 + all.length * 8;
+            l.birth = tBase + l.b;
+            l.tb = l.birth;
+          }
           all.push(l);
           prev = l;
           x += ww;
@@ -409,6 +419,24 @@
     });
 
     this.letters = all;
+  }
+
+  // Scatter preset: random bloom times, then wither, repeating every 6s.
+  updateScatter(now) {
+    if (this.mode !== 'response' || !this.scatter || !this._scatterAnimate) return;
+    if (this._scatterStart == null) this._scatterStart = now;
+    const T = 6000;
+    const elapsed = now - this._scatterStart;
+    if (elapsed < 0) return;
+    const cycle = Math.floor(elapsed / T);
+    const tt = elapsed - cycle * T;
+    const start = this._scatterStart + cycle * T;
+    for (const l of this.letters) {
+      if (l.ch === ' ') continue;
+      l.birth = start + l.b;
+      l.tb = l.birth;
+      l.dead = tt >= l.d ? start + l.d : null;
+    }
   }
 
   // ---------- measurement ----------
@@ -724,6 +752,7 @@
   frame() {
     this.lt = performance.now();
     if (!this.W) return;
+    this.updateScatter(this.lt);
     this.paint(this.lt);
     this.maybeDispatchIntroComplete(this.lt);
   }
@@ -736,7 +765,7 @@
     this.render(B, now, st);
   }
 
-  mainState() { return { letters: this.letters, S: this.Sd, C: this.C, boil: CFG.boil, recoil: CFG.recoil, speed: 1, wither: 260, face: true, textBetweenLayers: this.mode === 'response' }; }
+  mainState() { return { letters: this.letters, S: this.Sd, C: this.C, boil: CFG.boil, recoil: CFG.recoil, speed: 1, wither: this.mode === 'response' ? 600 : 260, face: true, textBetweenLayers: this.mode === 'response' }; }
 
   render(B, now, st) {
     const S = st.S, L = st.letters, act = L.filter(l => !l.dead), sp = st.speed || 1;
@@ -772,10 +801,14 @@
     };
     const drawText = () => {
       for (const l of L) {
-        if (l.ch === ' ' || l.dead) continue;
-        // The response bush reveals its letters as the growth reaches them.
-        if (st.textBetweenLayers && l.birth != null && now < l.birth) continue;
-        B.text(l.ch, l.x, l.y, S, st.C.text);
+        if (l.ch === ' ') continue;
+        if (st.textBetweenLayers) {
+          // Response text stays readable while the flowers scatter and wither.
+          B.text(l.ch, l.x, l.y, S, st.C.text);
+        } else if (!l.dead) {
+          // Home: invisible guide glyphs stay beneath all botanical artwork.
+          B.text(l.ch, l.x, l.y, S, st.C.text);
+        }
       }
     };
     if (st.textBetweenLayers) {
@@ -840,7 +873,8 @@
       canvasId: canvasId || 'response-cv',
       mode: 'response',
       text: text || 'I always knew you were gonna say YES!',
-      textColor: '#141210'
+      textColor: '#141210',
+      scatter: true
     });
   };
 
