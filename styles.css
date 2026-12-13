@@ -281,6 +281,13 @@ body {
   z-index: 20;
 }
 
+/* Goma and the envelope share one coordinate system, so the
+   envelope stays beneath the flower-holding paw at every size. */
+.goma-scene {
+  position: relative;
+  width: fit-content;
+}
+
 #goma-gif {
   max-width: 100%;
   width: 300px;
@@ -289,7 +296,9 @@ body {
 
 #secret-btn {
   position: absolute;
-  width: 100px;
+  left: -5%;
+  bottom: -4%;
+  width: 33.3333%; /* 100px at Goma's 300px desktop size */
   aspect-ratio: 1391 / 743;
   overflow: hidden;
   background: none;
