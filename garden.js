@@ -591,20 +591,16 @@
   }
 
   computeIntroEnd() {
+    // Trigger when the main horizontal top vine finishes growing, so the
+    // invitation starts immediately (side descents may still be finishing).
     let maxT = 0;
     for (const l of this.letters) {
-      if (!l.els) continue;
+      if (!l.els || !l.topGuide) continue;
       const base = l.birth || 0;
       for (const e of l.els) {
         if (e.t === 'stem') maxT = Math.max(maxT, base + (e.d0 || 0) + (e.dur || 0));
-        else maxT = Math.max(maxT, base + (e.d0 || 0) + 900);
-      }
-      if (l.endEls) for (const e of l.endEls) {
-        if (e.t === 'stem') maxT = Math.max(maxT, base + (e.d0 || 0) + (e.dur || 0));
-        else maxT = Math.max(maxT, base + (e.d0 || 0) + 900);
       }
     }
-    // trigger as soon as growth sequence ends
     return maxT;
   }
 
