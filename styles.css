@@ -242,6 +242,7 @@ body {
 }
 
 /* ============ Existing later-state elements (kept functional) ============ */
+/* Kept for accessibility; the visible response is drawn by the Type Garden canvas. */
 #response {
   position: fixed;
   top: 50%;
@@ -249,9 +250,9 @@ body {
   transform: translate(-50%, -50%);
   font-size: 27px;
   font-weight: bold;
-  color: white;
-  background: rgba(20, 18, 16, 0.78);
-  padding: 20px 28px;
+  color: transparent;
+  background: transparent;
+  padding: 0;
   border-radius: 2px;
   text-align: center;
   display: none; /* Hidden initially */
@@ -259,6 +260,17 @@ body {
   z-index: 20;
   max-width: min(560px, calc(100vw - 48px));
   line-height: 1.35;
+  pointer-events: none;
+}
+
+#response-cv {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: none;
+  z-index: 15;
+  pointer-events: none;
 }
 
 #gif-container {

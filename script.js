@@ -189,6 +189,23 @@ yesBtn.addEventListener("click", () => {
 
     setTimeout(() => {
         clearInterval(burstInterval);
+
+        // Grow the response as a visible Type Garden bush (flowers + text).
+        let responseCanvas = document.getElementById("response-cv");
+        if (!responseCanvas) {
+            responseCanvas = document.createElement("canvas");
+            responseCanvas.id = "response-cv";
+            responseCanvas.setAttribute("aria-hidden", "true");
+            document.body.appendChild(responseCanvas);
+        }
+        responseCanvas.style.display = "block";
+        if (!window.responseGarden && typeof window.createResponseGarden === "function") {
+            window.responseGarden = window.createResponseGarden(
+                "response-cv",
+                "I always knew you were gonna say YES!"
+            );
+        }
+
         response.style.display = "block";
         response.style.opacity = "0";
         response.animate([{ opacity: "0" }, { opacity: "1" }], {

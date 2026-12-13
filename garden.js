@@ -17,8 +17,11 @@
   const $ = id => document.getElementById(id);
 
   class GuideGarden {
-    constructor() {
-      this.cv = document.getElementById('garden-cv');
+    constructor(opts = {}) {
+      this.opts = opts;
+      this.mode = opts.mode || 'home';
+      this.responseText = opts.text || '';
+      this.cv = document.getElementById(opts.canvasId || 'garden-cv');
       if (!this.cv) return;
       this.g = this.cv.getContext('2d');
 
@@ -33,7 +36,7 @@
         red: '#E83A2D',
         blue: '#7FD18B',
         line: '#F2C9BE',
-        text: '#F6F1E8', // invisible guide glyphs (same as background)
+        text: opts.textColor || '#F6F1E8', // invisible guide by default; visible for the response
         vein: '#F6F1E8'
       };
 
@@ -60,9 +63,11 @@
       const loop = () => { this.raf = requestAnimationFrame(loop); this.frame(); };
       loop();
 
-      window.addEventListener('load', () => this.buildGuides(true));
-      if (document.fonts) {
-        document.fonts.ready.then(() => { this.cache = {}; this.buildGuides(true); }).catch(() => {});
+      if (this.mode === 'home') {
+        window.addEventListener('load', () => this.buildGuides(true));
+        if (document.fonts) {
+          document.fonts.ready.then(() => { this.cache = {}; this.buildGuides(true); }).catch(() => {});
+        }
       }
     }
 
@@ -90,6 +95,7 @@
       this.cv.height = Math.round(h * d);
     }
   buildGuides(force) {
+    if (this.mode === 'response') { this.buildResponse(force); return; }
     const W = this.W, H = this.H;
     if (!W || !H) return;
     const key = [W, H].join('x');
@@ -304,6 +310,107 @@
       window.dispatchEvent(new CustomEvent('gardenIntroComplete'));
     }
   }
+
+  // ---------- response: visible Type Garden text + flowers (bush) ----------
+  buildResponse(force) {
+    const W = this.W, H = this.H;
+    if (!W || !H) return;
+    const key = [W, H].join('x');
+    if (!force && this._guideKey === key && this.letters.length) return;
+    this._guideKey = key;
+
+    this.letters = [];
+    this.uid = 1;
+    this.cache = {};
+    this.rand = this.rng(20261214);
+
+    const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const tBase = reduce ? (performance.now() - 100000) : performance.now();
+    const text = (this.responseText || 'I always knew you were gonna say YES!').replace(/\s+/g, ' ').trim();
+    const words = text.split(' ');
+
+    // Choose a font size, then wrap the words to fit the viewport width.
+    let S = Math.min(92, Math.max(46, W * 0.062));
+    const maxW = Math.min(W * 0.76, 980);
+    const wordW = w => Array.from(w).reduce((sum, ch) => sum + this.mw(ch), 0) * S;
+
+    let lines = [];
+    let cur = [];
+    let curW = 0;
+    for (const w of words) {
+      const ww = wordW(w);
+      if (cur.length && curW + (this.mw(' ') * S) + ww > maxW) {
+        lines.push(cur); cur = []; curW = 0;
+      }
+      if (cur.length) curW += this.mw(' ') * S;
+      cur.push(w); curW += ww;
+    }
+    if (cur.length) lines.push(cur);
+
+    // If the title ends up too tall, shrink it a little.
+    const LH = 1.95;
+    while (lines.length * LH * S > H * 0.52 && S > 34) {
+      S *= 0.94;
+      lines = [];
+      cur = []; curW = 0;
+      for (const w of words) {
+        const ww = wordW(w);
+        if (cur.length && curW + (this.mw(' ') * S) + ww > maxW) { lines.push(cur); cur = []; curW = 0; }
+        if (cur.length) curW += this.mw(' ') * S;
+        cur.push(w); curW += ww;
+      }
+      if (cur.length) lines.push(cur);
+    }
+
+    this.Sd = S;
+    this.St = S;
+
+    const mk = (ch, x, y, ws, wi, prev, delay) => {
+      const l = {
+        ch, id: this.uid++,
+        birth: tBase + delay, tb: tBase + delay,
+        x, y, tx: x, ty: y, tw: this.mw(ch) * S,
+        ws, wi, prev: prev || null, lean: [0, 0]
+      };
+      if (ch !== ' ') this.gen(l); else l.els = [];
+      return l;
+    };
+
+    const all = [];
+    const baseY = H * 0.46;
+    const lh = LH * S;
+    lines.forEach((lineWords, k) => {
+      const lineText = lineWords.join(' ');
+      const lineWidth = Array.from(lineText).reduce((sum, ch) => sum + this.mw(ch), 0) * S;
+      let x = W / 2 - lineWidth / 2;
+      const y = baseY + (k - (lines.length - 1) / 2) * lh + 0.33 * S;
+      let prev = null;
+      let wi = 0;
+      for (let w = 0; w < lineWords.length; w++) {
+        if (w > 0) {
+          const sw = this.mw(' ') * S;
+          x += sw;
+          wi++;
+        }
+        const word = lineWords[w];
+        const ws = Math.floor(this.rand() * 1e9);
+        for (let i = 0; i < word.length; i++) {
+          const ch = word[i];
+          const ww = this.mw(ch) * S;
+          const cx = x + ww / 2;
+          const dist = Math.abs(cx - W / 2);
+          const delay = Math.min(1100, dist * 0.55) + k * 90;
+          const l = mk(ch, cx, y, ws, wi + i, prev, delay);
+          all.push(l);
+          prev = l;
+          x += ww;
+        }
+      }
+    });
+
+    this.letters = all;
+  }
+
   // ---------- measurement ----------
   mw(ch) {
     if (this.cache[ch] != null) return this.cache[ch];
@@ -605,6 +712,7 @@
   }
 
   maybeDispatchIntroComplete(now) {
+    if (this.mode !== 'home') return;
     if (this._introDispatched) return;
     if (!this._introEnd) return;
     if (now < this._introEnd) return;
@@ -628,7 +736,7 @@
     this.render(B, now, st);
   }
 
-  mainState() { return { letters: this.letters, S: this.Sd, C: this.C, boil: CFG.boil, recoil: CFG.recoil, speed: 1, wither: 260, face: true }; }
+  mainState() { return { letters: this.letters, S: this.Sd, C: this.C, boil: CFG.boil, recoil: CFG.recoil, speed: 1, wither: 260, face: true, textBetweenLayers: this.mode === 'response' }; }
 
   render(B, now, st) {
     const S = st.S, L = st.letters, act = L.filter(l => !l.dead), sp = st.speed || 1;
@@ -662,10 +770,25 @@
         }
       }
     };
-    // Draw guide glyphs FIRST (invisible trellis). They must remain under all botanical artwork.
-    for (const l of L) if (l.ch !== ' ' && (st.textAll || !l.dead)) B.text(l.ch, l.x, l.y, S, st.C.text);
-    draw(0);
-    draw(1);
+    const drawText = () => {
+      for (const l of L) {
+        if (l.ch === ' ' || l.dead) continue;
+        // The response bush reveals its letters as the growth reaches them.
+        if (st.textBetweenLayers && l.birth != null && now < l.birth) continue;
+        B.text(l.ch, l.x, l.y, S, st.C.text);
+      }
+    };
+    if (st.textBetweenLayers) {
+      // Response: original hmm.html order (text sits among the flowers).
+      draw(0);
+      drawText();
+      draw(1);
+    } else {
+      // Home: invisible guide glyphs must stay beneath all botanical artwork.
+      drawText();
+      draw(0);
+      draw(1);
+    }
   }
 
   wpt(st, l, S, x, y) {
@@ -711,6 +834,15 @@
     }
   }
   }
+
+  window.createResponseGarden = function (canvasId, text) {
+    return new GuideGarden({
+      canvasId: canvasId || 'response-cv',
+      mode: 'response',
+      text: text || 'I always knew you were gonna say YES!',
+      textColor: '#141210'
+    });
+  };
 
   window.addEventListener('DOMContentLoaded', () => { window.gardenScene = new GuideGarden(); });
   if (document.readyState !== 'loading') window.gardenScene = window.gardenScene || new GuideGarden();
